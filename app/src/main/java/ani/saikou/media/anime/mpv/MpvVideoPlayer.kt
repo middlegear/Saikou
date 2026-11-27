@@ -142,17 +142,11 @@ class MpvVideoPlayer(
         val fontsDir = File(context.filesDir, "mpv_fonts")
         fontsDir.mkdirs()
 
-        val fontResources = mapOf(
-            "poppins_thin.ttf" to R.font.poppins_thin,
-            "poppins.ttf" to R.font.poppins,
-            "poppins_semi_bold.ttf" to R.font.poppins_semi_bold,
-            "poppins_bold.ttf" to R.font.poppins_bold
-        )
-
-        fontResources.forEach { (filename, resId) ->
+        val assetFonts = context.assets.list("fonts") ?: emptyArray()
+        for (filename in assetFonts) {
             val outFile = File(fontsDir, filename)
-            if (!outFile.exists()) {
-                context.resources.openRawResource(resId).use { input ->
+            if (!outFile.exists() || outFile.length() == 0L) {
+                context.assets.open("fonts/$filename").use { input ->
                     outFile.outputStream().use { output ->
                         input.copyTo(output)
                     }
@@ -162,7 +156,6 @@ class MpvVideoPlayer(
 
         return fontsDir.absolutePath
     }
-
     private fun copyCaBundle(): String? {
         return try {
             val out = File(context.filesDir, "mpv_config/cacert.pem")
@@ -206,7 +199,7 @@ class MpvVideoPlayer(
             mpv.setOptionString("icc-cache-dir", cacheDirPath)
 
             mpv.setOptionString("profile", "fast")
-            mpv.setOptionString("msg-level", "all=no")
+            mpv.setOptionString("msg-level", "all=v")
             mpv.setOptionString("ytdl", "no")
 
             mpv.setOptionString("audio-channels", "auto-safe")
@@ -246,10 +239,12 @@ class MpvVideoPlayer(
             val fontsDir = copyFontsForMpv()
             mpv.setOptionString("sub-fonts-dir", fontsDir)
             mpv.setOptionString("sub-font-provider", "none")
-            mpv.setOptionString("sub-font", "Poppins")
+            mpv.setOptionString("sub-font", "Noto Sans")
             mpv.setOptionString("sub-visibility", "yes")
+//            mpv.setOptionString("sub-ass-override", "scale")
+//            mpv.setOptionString("sub-scale", "1.4")
             mpv.setOptionString("sub-ass-override", "force")
-            mpv.setOptionString("sub-font-size", "60")
+            mpv.setOptionString("sub-font-size", "65")
         }
 
         observeProperties()
@@ -627,16 +622,13 @@ class MpvVideoPlayer(
             val aidStr = mpv.getPropertyString("aid") ?: "no"
             val currentAid = aidStr.toIntOrNull() ?: 0
 
-            if (currentAid == 0) {
-                val selected = audio.firstOrNull { it.language?.lowercase() == "en" }
-                    ?: audio.firstOrNull { it.language?.lowercase() == "ja" }
-                    ?: audio.first()
+            val selected = audio.firstOrNull { it.language?.lowercase() == "en" }
+                ?: audio.firstOrNull { it.isDefault }
+                ?: audio.firstOrNull { it.language?.lowercase() == "ja" }
+                ?: audio.first()
 
-                mpv.setPropertyInt("aid", selected.id)
-                _currentAudioTrack.value = selected
-            } else {
-                _currentAudioTrack.value = audio.firstOrNull { it.id == currentAid } ?: audio.first()
-            }
+            if (selected.id != currentAid) mpv.setPropertyInt("aid", selected.id)
+            _currentAudioTrack.value = selected
         } else {
             _currentAudioTrack.value = defaultAudioTrack
         }

@@ -8,20 +8,26 @@ import ani.saikou.connections.anilist.room.debrid.DebridAccountDao
 import ani.saikou.connections.anilist.room.debrid.DebridAccountEntity
 import ani.saikou.connections.anilist.room.subscriptions.AiringScheduleDao
 import ani.saikou.connections.anilist.room.subscriptions.AiringScheduleEntity
+import ani.saikou.connections.anilist.room.subscriptions.MangaSubscriptionDao
+import ani.saikou.connections.anilist.room.subscriptions.MangaSubscriptionEntity
 
 @Database(
     entities = [
         AnilistCacheEntity::class,
         AiringScheduleEntity::class,
+        MangaSubscriptionEntity::class,
         DebridAccountEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AnilistCacheDatabase : RoomDatabase() {
+
     abstract fun cacheDao(): AnilistCacheDao
     abstract fun airingScheduleDao(): AiringScheduleDao
     abstract fun debridAccountDao(): DebridAccountDao
+
+    abstract fun mangaSubscriptionDao(): MangaSubscriptionDao
 
     companion object {
         @Volatile

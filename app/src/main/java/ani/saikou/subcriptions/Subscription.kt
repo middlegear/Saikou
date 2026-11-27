@@ -10,15 +10,18 @@ import androidx.core.content.ContextCompat
 import ani.saikou.*
 import ani.saikou.connections.anilist.Anilist
 import ani.saikou.connections.anilist.room.AnilistCacheDatabase
+import ani.saikou.subcriptions.manga.MangaSubscriptionManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 class Subscription {
     companion object {
-        const val DEFAULT_TIME = 6
+        const val DEFAULT_TIME = 11
 
         @JvmField
         val TIME_MINUTES = arrayOf(
@@ -26,8 +29,9 @@ class Subscription {
         )
 
         private const val PROGRESS_NOTIFICATION_ID = 100
-        private const val REFRESH_INTERVAL_FLOOR_MINUTES = 60L
+        private const val REFRESH_INTERVAL_FLOOR_MINUTES = 360L
         private const val LAST_REFRESHED_KEY = "airing_schedule_last_refreshed"
+        private const val LAST_MANGA_REFRESH_KEY = "manga_subscriptions_last_refreshed"
 
         private val performMutex = Mutex()
         private val notifyMutex = Mutex()
@@ -43,11 +47,13 @@ class Subscription {
 
         fun Context.refreshSubscriptionNow() {
             saveData(LAST_REFRESHED_KEY, 0L, this)
+            saveData(LAST_MANGA_REFRESH_KEY, 0L, this)
             SubscriptionWorker.enqueueNow(this, force = true)
         }
 
         fun Context.refreshSubscriptionDelayed(delayMinutes: Long = 1L) {
             saveData(LAST_REFRESHED_KEY, 0L, this)
+            saveData(LAST_MANGA_REFRESH_KEY, 0L, this)
             SubscriptionWorker.enqueueWithDelay(this, delayMinutes)
         }
 
@@ -73,8 +79,27 @@ class Subscription {
                         logError(t)
                     }
 
+                    try {
+                        MangaSubscriptionManager.refreshIfStale(context, force = forceRefresh) {
+                            coroutineScope {
+                                val activeDeferred = async {
+                                    Anilist.query.continueMedia("MANGA", planned = false, cache = null)
+                                }
+                                val plannedDeferred = async {
+                                    Anilist.query.continueMedia("MANGA", planned = true, cache = null)
+                                }
+                                (activeDeferred.await() + plannedDeferred.await()).distinctBy { it.id }
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        logError(t)
+                    }
+
                     if (allowNotify) {
                         notifyScheduledPastDue(context)
+                        MangaSubscriptionManager.notifyPendingChapters(context)
                     }
 
                     armUpcoming(context)

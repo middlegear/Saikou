@@ -21,7 +21,7 @@ android {
         minSdk 26
         targetSdk 37
         versionCode((System.currentTimeMillis() / 60000).toInteger())
-        versionName "1.3.1"
+        versionName "1.4.0"
 
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a'
@@ -130,7 +130,7 @@ dependencies {
     implementation "androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7"
 
     // MPV + FFMpeg
-    implementation files("libs/mpv-android-lib-0.1.15.aar")
+    implementation files("libs/mpv-android-lib-0.1.16.aar")
     implementation files("libs/animiru-ffmpeg-kit-1.0.0.aar")
 
 

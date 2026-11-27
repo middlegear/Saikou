@@ -28,15 +28,6 @@ import kotlin.reflect.KFunction
 
 val defaultHeaders = mapOf(
     "User-Agent" to "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Mobile Safari/537.36",
-    "Sec-CH-UA" to "\"Not:A-Brand\";v=\"99\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"",
-    "Sec-CH-UA-Mobile" to "?1",
-    "Sec-CH-UA-Platform" to "\"Android\"",
-    "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
-    "Accept-Language" to "en-US,en;q=0.9",
-    "Sec-Fetch-Site" to "none",
-    "Sec-Fetch-Mode" to "navigate",
-    "Sec-Fetch-User" to "?1",
-    "Sec-Fetch-Dest" to "document"
 )
 lateinit var cache: Cache
 
@@ -47,7 +38,7 @@ fun initializeNetwork(context: Context) {
     val dns = loadData<Int>("settings_dns")
     cache = Cache(
         File(context.cacheDir, "http_cache"),
-        5 * 1024L * 1024L // 5 MiB
+        15 * 1024L * 1024L // 15 MiB
     )
     okHttpClient = OkHttpClient.Builder()
         .followRedirects(true)

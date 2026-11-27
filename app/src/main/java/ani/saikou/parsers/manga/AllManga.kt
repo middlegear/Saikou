@@ -29,7 +29,7 @@ class AllManga : MangaParser() {
     private val posterBase = "https://wp.youtube-anime.com/aln.youtube-anime.com/"
     private val imageReferer = "https://allmanga.to/"
 
-    private val mapper = Json {
+    private val jsonMapper = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
@@ -82,7 +82,7 @@ class AllManga : MangaParser() {
             countryOrigin = "ALL"
         )
 
-        val jsonBody = mapper.encodeToString(SearchGraphQLRequest(searchQuery, variables))
+        val jsonBody = jsonMapper.encodeToString(SearchGraphQLRequest(searchQuery, variables))
         val response = client.post(hostUrl, headers = headers, json = JsonAsString(jsonBody))
             .parsed<SearchResponse>()
 
@@ -103,7 +103,7 @@ class AllManga : MangaParser() {
         val mediaId = mangaLink.substringAfterLast("-")
 
         val jsonBody =
-            mapper.encodeToString(DetailsGraphQLRequest(detailsQuery, IdVariable(mediaId)))
+            jsonMapper.encodeToString(DetailsGraphQLRequest(detailsQuery, IdVariable(mediaId)))
         val response = client.post(hostUrl, headers = headers, json = JsonAsString(jsonBody))
             .parsed<DetailsResponse>()
 

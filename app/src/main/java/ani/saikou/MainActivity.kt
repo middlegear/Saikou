@@ -65,7 +65,6 @@ class MainActivity : AppCompatActivity() {
 
     private var lastAppliedStartTab: Int? = null
 
-
     private val requestNotificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
@@ -217,10 +216,9 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     intentTask.await()
-                    startSubscription()
+                    startSubscription(force = false)
                 }
             }
-
 
             checkNotificationPermission()
 

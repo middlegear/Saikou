@@ -304,17 +304,20 @@ object TrackParser {
         val resRegex = Regex("(\\d{3,4})x(\\d{3,4})")
         val bitrateRegex = Regex("Bitrate:\\s*([\\d.]+)\\s*(kbps|Mbps)", RegexOption.IGNORE_CASE)
         val codecRegex = Regex("\\((\\w+)")
+        val fpsRegex = Regex("([\\d.]+)\\s*fps", RegexOption.IGNORE_CASE)
 
         return array.mapNotNull { n ->
             val map = n.asMap() ?: return@mapNotNull null
             val editionId = map["id"]?.asInt()?.toInt() ?: return@mapNotNull null
             val title = map["title"]?.asString().orEmpty()
 
+            val bitrateMatch = bitrateRegex.find(title) ?: return@mapNotNull null
+
             val res = resRegex.find(title)
             val width = res?.groupValues?.get(1)?.toIntOrNull() ?: 0
             val height = res?.groupValues?.get(2)?.toIntOrNull() ?: 0
 
-            val bitrateStr = bitrateRegex.find(title)?.let {
+            val bitrateStr = bitrateMatch.let {
                 val value = it.groupValues[1].toDoubleOrNull() ?: return@let null
                 if (it.groupValues[2].equals("Mbps", ignoreCase = true)) {
                     "${(value * 1000).toInt()}kbps"
@@ -322,10 +325,16 @@ object TrackParser {
                     "${value.toInt()}kbps"
                 }
             }
+
+            val fpsStr = fpsRegex.find(title)?.groupValues?.get(1)?.toDoubleOrNull()?.let {
+                val rounded = Math.round(it * 10) / 10.0
+                if (rounded == rounded.toLong().toDouble()) "${rounded.toLong()}fps" else "${rounded}fps"
+            }
+
             val codec = codecRegex.find(title)?.groupValues?.get(1)
 
             val label = heightToLabel(height) ?: title.ifBlank { "Quality ${editionId + 1}" }
-            val details = listOfNotNull(codec?.uppercase(), bitrateStr).joinToString(" · ")
+            val details = listOfNotNull(codec?.uppercase(), fpsStr, bitrateStr).joinToString(" · ")
             val name = if (details.isNotEmpty() && height > 0) "$label · $details" else label
 
             height to VideoTrack(

@@ -264,14 +264,18 @@ class AnilistQueries {
         return media
     }
 
-    suspend fun continueMedia(type: String, planned: Boolean = false): ArrayList<Media> {
+    suspend fun continueMedia(
+        type: String,
+        planned: Boolean = false,
+        cache: Int? = null
+    ): ArrayList<Media> {
         val returnArray = arrayListOf<Media>()
         val map = mutableMapOf<Int, Media>()
         val statuses = if (!planned) arrayOf("CURRENT", "REPEATING") else arrayOf("PLANNING")
 
         suspend fun fetch(status: String): List<Media> {
-            val response =
-                executeQuery<Query.MediaListCollection>(""" { MediaListCollection(userId: ${Anilist.userid}, type: $type, status: $status , sort: UPDATED_TIME ) { lists { entries { progress private score(format:POINT_100) status media { id idMal type isAdult status chapters episodes nextAiringEpisode {episode} meanScore isFavourite format bannerImage coverImage{large} title { english romaji userPreferred } } } } } } """)
+            val query = """ { MediaListCollection(userId: ${Anilist.userid}, type: $type, status: $status , sort: UPDATED_TIME ) { lists { entries { progress private score(format:POINT_100) status media { id idMal type isAdult status chapters episodes nextAiringEpisode {episode} meanScore isFavourite format bannerImage coverImage{large} title { english romaji userPreferred } } } } } } """
+            val response = executeQuery<Query.MediaListCollection>(query, cache = cache)
 
             val list = mutableListOf<Media>()
             response?.data?.mediaListCollection?.lists?.forEach { li ->
@@ -297,7 +301,9 @@ class AnilistQueries {
             for (i in map) {
                 if (i.value !in returnArray) returnArray.add(i.value)
             }
-        } else returnArray.addAll(map.values)
+        } else {
+            returnArray.addAll(map.values)
+        }
         return returnArray
     }
 
@@ -1018,27 +1024,28 @@ Page(page:$page,perPage:50) {
 
     suspend fun fetchAiringSchedule(userId: Int): List<AiringScheduleEntity> {
         val query = """
-    query (${'$'}userId: Int) {
-      MediaListCollection(userId: ${'$'}userId, type: ANIME, status_in: [CURRENT, REPEATING]) {
-        lists {
-          entries {
-            media {
-              id
-              title {
-                userPreferred
-                english
-                romaji
-              }
-              nextAiringEpisode {
-                episode
-                airingAt
-              }
-            }
+query (${'$'}userId: Int) {
+  MediaListCollection(userId: ${'$'}userId, type: ANIME, status_in: [CURRENT, REPEATING, PLANNING]) {
+    lists {
+      entries {
+        media {
+          id
+          status
+          title {
+            userPreferred
+            english
+            romaji
+          }
+          nextAiringEpisode {
+            episode
+            airingAt
           }
         }
       }
     }
-    """.trimIndent()
+  }
+}
+""".trimIndent()
 
         val variables = "{\"userId\": $userId}"
 
@@ -1046,42 +1053,39 @@ Page(page:$page,perPage:50) {
             query = query,
             variables = variables,
             cache = null
-        )
+        ) ?: return emptyList()
 
-        if (response == null) {
-            return emptyList()
-        }
-
-        val result = mutableListOf<AiringScheduleEntity>()
+        val nowSeconds = System.currentTimeMillis() / 1000
+        val byMediaId = linkedMapOf<Int, AiringScheduleEntity>()
 
         response.data?.mediaListCollection?.lists?.forEach { listGroup ->
             listGroup.entries?.forEach { entry ->
                 val media = entry.media ?: return@forEach
-                val nextAiring = media.nextAiringEpisode ?: run {
-                    val name = media.title?.userPreferred ?: media.title?.english ?: media.title?.romaji ?: "Unknown"
-                    return@forEach
-                }
+                val nextAiring = media.nextAiringEpisode ?: return@forEach
 
                 val episode = nextAiring.episode ?: 0
                 val airingAt = nextAiring.airingAt?.toLong() ?: 0L
+                if (airingAt <= 0L || episode <= 0) return@forEach
+
+                val statusName = media.status?.toString()
+                val isFinishedOrCancelled = statusName.equals("FINISHED", ignoreCase = true) ||
+                        statusName.equals("CANCELLED", ignoreCase = true)
+                if (isFinishedOrCancelled && airingAt <= nowSeconds) return@forEach
 
                 val title = media.title?.userPreferred?.takeIf { it.isNotBlank() }
                     ?: media.title?.english?.takeIf { it.isNotBlank() }
                     ?: media.title?.romaji?.takeIf { it.isNotBlank() }
                     ?: "Unknown"
 
-                if (airingAt > 0L) {
-                    result.add(
-                        AiringScheduleEntity(
-                            mediaId = media.id,
-                            title = title,
-                            episodeNumber = episode,
-                            airingAt = airingAt
-                        )
-                    )
-                }
+                byMediaId[media.id] = AiringScheduleEntity(
+                    mediaId = media.id,
+                    title = title,
+                    episodeNumber = episode,
+                    airingAt = airingAt
+                )
             }
         }
-        return result
+
+        return byMediaId.values.toList()
     }
 }

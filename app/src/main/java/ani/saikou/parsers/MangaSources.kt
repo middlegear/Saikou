@@ -10,12 +10,11 @@ object MangaSources : MangaReadSources() {
 //        "AllManga" to ::AllManga,
         "MangaK" to ::MangaK,
         "WeebCentral" to ::WeebCentral,
-        "MangaHub" to ::MangaHub,
+        "MangaBall" to ::MangaBall,
+        "XComic" to :: XComic,
         "MangaRead" to ::MangaRead,
+        "MangaKatana" to :: MangaKatana,
         "MangaPill" to ::MangaPill,
-//        "MangaDex" to ::MangaDex,
-//        "Toonily" to ::Toonily,  //stubborn ass provider returning wrong results idk why
-//        "MangaKatana" to ::MangaKatana,  // host url isnot resolving
     )
 }
 
@@ -24,6 +23,6 @@ object HMangaSources : MangaReadSources() {
 
         "Manhwa18" to ::Manhwa18,
 
-    )
-    override val list = listOf(aList,MangaSources.list).flatten()
+        )
+    override val list = listOf(aList, MangaSources.list).flatten()
 }

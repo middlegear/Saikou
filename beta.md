@@ -1,13 +1,13 @@
+## Version 1.4.0-beta (28/11/2026)
 
-## Version 1.3.1-beta (17/11/2026)
+### Features
+- **Manga:** Add Xcomic and Mangaball sources.
 
 ### Fixes
-* **Player:** Paused screen now shows only when you press the pause button or pause from headset/Bluetooth controls; focus loss, backgrounding, auto-next and episode switches no longer trigger it.
-* **Player:** Headset, Bluetooth and notification next/previous now switch episodes, and any headset or Bluetooth control brings the player controls back.
-* **Player:** Skip-time fetching is now skipped for files that already have more than one chapter, so chapters are used instead.
-* **Player:** Unified Segment Logic (Chapters & Skip Intervals).
-* **Player:** Preserved Interval End-Markers.
-* **Anime:** Updated Anikoto domain.
+- **Subscriptions:** Automatically check active and planned anime/manga every 6 hours for new releases without duplicate alerts.
+- **Manga:** Fix Mangakatana source.
+- **MPV:** Fix track parser to prevent audio tracks from appearing in video quality tracks.
 
 ### Misc
-* **Version:** Bumped app version to `1.3.1-beta`.
+- **Version:** Bump mpv to 0.1.16.
+- **MPV:** Adjust `sub-ass-override` settings for subtitle fonts and sizing.
