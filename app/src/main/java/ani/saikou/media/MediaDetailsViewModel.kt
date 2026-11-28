@@ -66,7 +66,9 @@ class MediaDetailsViewModel : ViewModel() {
                 val mediaDetails = Anilist.query.mediaDetails(m)
                 media.postValue(mediaDetails)
 
-                if (mediaDetails.anime != null) {
+                val status = m.status
+                val hasAired = status == "RELEASING" || status == "FINISHED" || status == "HIATUS"
+                if (mediaDetails.anime != null && hasAired) {
                     launch {
                         try {
                             loadTmdbEpisodes(mediaDetails)
@@ -102,7 +104,9 @@ class MediaDetailsViewModel : ViewModel() {
     val responses = MutableLiveData<List<ShowResponse>?>(null)
 
     private var tmdbEpisodesMediaId: Int? = null
-    private val tmdbEpisodes: MutableLiveData<Map<String, Episode>> = MutableLiveData<Map<String, Episode>>(null)
+    private val tmdbEpisodes: MutableLiveData<Map<String, Episode>> =
+        MutableLiveData<Map<String, Episode>>(null)
+
     fun getTmdbEpisodes(): LiveData<Map<String, Episode>> = tmdbEpisodes
 
     suspend fun loadTmdbEpisodes(s: Media) {
@@ -124,7 +128,9 @@ class MediaDetailsViewModel : ViewModel() {
     }
 
     private var fillerEpisodesMediaId: Int? = null
-    private val fillerEpisodes: MutableLiveData<Map<String, Episode>> = MutableLiveData<Map<String, Episode>>(null)
+    private val fillerEpisodes: MutableLiveData<Map<String, Episode>> =
+        MutableLiveData<Map<String, Episode>>(null)
+
     fun getFillerEpisodes(): LiveData<Map<String, Episode>> = fillerEpisodes
 
     suspend fun loadFillerEpisodes(s: Media) {
@@ -160,7 +166,7 @@ class MediaDetailsViewModel : ViewModel() {
             }
             tmdb?.get(num)?.let { t ->
                 if (!t.title.isNullOrBlank()) ep.title = t.title
-                if (!t.desc.isNullOrBlank())  ep.desc  = t.desc
+                if (!t.desc.isNullOrBlank()) ep.desc = t.desc
                 if (t.thumb != null) {
                     ep.thumb = t.thumb
                 } else if (ep.thumb == null) {
@@ -234,7 +240,11 @@ class MediaDetailsViewModel : ViewModel() {
         }
     }
 
-    suspend fun loadEpisodeSingleVideo(ep: Episode, selected: Selected, post: Boolean = true): Boolean {
+    suspend fun loadEpisodeSingleVideo(
+        ep: Episode,
+        selected: Selected,
+        post: Boolean = true
+    ): Boolean {
         if (ep.extractors.isNullOrEmpty()) {
             val server = selected.server ?: return false
             val link = ep.link ?: return false
@@ -263,7 +273,13 @@ class MediaDetailsViewModel : ViewModel() {
     }
 
     val epChanged = MutableLiveData(true)
-    fun onEpisodeClick(media: Media, i: String, manager: FragmentManager, launch: Boolean = true, prevEp: String? = null) {
+    fun onEpisodeClick(
+        media: Media,
+        i: String,
+        manager: FragmentManager,
+        launch: Boolean = true,
+        prevEp: String? = null
+    ) {
         Handler(Looper.getMainLooper()).post {
             if (manager.findFragmentByTag("dialog") == null && !manager.isDestroyed) {
                 if (media.anime?.episodes?.get(i) != null) {
@@ -273,7 +289,8 @@ class MediaDetailsViewModel : ViewModel() {
                     return@post
                 }
                 media.selected = this.loadSelected(media)
-                val selector = SelectorDialogFragment.newInstance(media.selected!!.server, launch, prevEp)
+                val selector =
+                    SelectorDialogFragment.newInstance(media.selected!!.server, launch, prevEp)
                 selector.show(manager, "dialog")
             }
         }
@@ -281,14 +298,17 @@ class MediaDetailsViewModel : ViewModel() {
 
     var mangaReadSources: MangaReadSources? = null
 
-    private val mangaChapters = MutableLiveData<MutableMap<Int, MutableMap<String, MangaChapter>>>(null)
+    private val mangaChapters =
+        MutableLiveData<MutableMap<Int, MutableMap<String, MangaChapter>>>(null)
     private val mangaLoaded = mutableMapOf<Int, MutableMap<String, MangaChapter>>()
-    fun getMangaChapters(): LiveData<MutableMap<Int, MutableMap<String, MangaChapter>>> = mangaChapters
+    fun getMangaChapters(): LiveData<MutableMap<Int, MutableMap<String, MangaChapter>>> =
+        mangaChapters
 
     suspend fun loadMangaChapters(media: Media, i: Int) {
         logger("Loading Manga Chapters : $mangaLoaded")
         if (!mangaLoaded.containsKey(i)) tryWithSuspend {
-            mangaLoaded[i] = mangaReadSources?.loadChaptersFromMedia(i, media) ?: return@tryWithSuspend
+            mangaLoaded[i] =
+                mangaReadSources?.loadChaptersFromMedia(i, media) ?: return@tryWithSuspend
         }
         mangaChapters.postValue(mangaLoaded)
     }
@@ -303,10 +323,15 @@ class MediaDetailsViewModel : ViewModel() {
 
     private val mangaChapter = MutableLiveData<MangaChapter?>(null)
     fun getMangaChapter(): LiveData<MangaChapter?> = mangaChapter
-    suspend fun loadMangaChapterImages(chapter: MangaChapter, selected: Selected, post: Boolean = true): Boolean {
+    suspend fun loadMangaChapterImages(
+        chapter: MangaChapter,
+        selected: Selected,
+        post: Boolean = true
+    ): Boolean {
         return tryWithSuspend(true) {
             chapter.addImages(
-                mangaReadSources?.get(selected.source)?.loadImages(chapter.link) ?: return@tryWithSuspend false
+                mangaReadSources?.get(selected.source)?.loadImages(chapter.link)
+                    ?: return@tryWithSuspend false
             )
             if (post) mangaChapter.postValue(chapter)
             true
@@ -314,7 +339,8 @@ class MediaDetailsViewModel : ViewModel() {
     }
 
     fun loadTransformation(mangaImage: MangaImage, source: Int): BitmapTransformation? {
-        return if (mangaImage.useTransformation) mangaReadSources?.get(source)?.getTransformation() else null
+        return if (mangaImage.useTransformation) mangaReadSources?.get(source)
+            ?.getTransformation() else null
     }
 
     val novelSources = NovelSources

@@ -33,7 +33,7 @@ class SearchActivity : AppCompatActivity() {
     private lateinit var concatAdapter: ConcatAdapter
 
     lateinit var result: SearchResults
-    lateinit var updateChips: (()->Unit)
+    lateinit var updateChips: (() -> Unit)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -95,14 +95,16 @@ class SearchActivity : AppCompatActivity() {
         binding.searchRecyclerView.layoutManager = gridLayoutManager
         binding.searchRecyclerView.adapter = concatAdapter
 
-        binding.searchRecyclerView.addOnScrollListener(object :
-            RecyclerView.OnScrollListener() {
+        binding.searchRecyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(v: RecyclerView, dx: Int, dy: Int) {
-                if (!v.canScrollVertically(1)) {
-                    if (model.searchResults.hasNextPage && model.searchResults.results.isNotEmpty() && !loading) {
-                        scope.launch(Dispatchers.IO) {
-                            model.loadNextPage(model.searchResults)
-                        }
+                if (!v.canScrollVertically(1) &&
+                    model.searchResults.hasNextPage &&
+                    model.searchResults.results.isNotEmpty() &&
+                    !model.loading
+                ) {
+                    model.loading = true
+                    scope.launch(Dispatchers.IO) {
+                        model.loadNextPage(model.searchResults)
                     }
                 }
                 super.onScrolled(v, dx, dy)
@@ -110,30 +112,46 @@ class SearchActivity : AppCompatActivity() {
         })
 
         model.getSearch().observe(this) {
-            if (it != null) {
-                model.searchResults.apply {
-                    onList = it.onList
-                    isAdult = it.isAdult
-                    perPage = it.perPage
-                    search = it.search
-                    sort = it.sort
-                    genres = it.genres
-                    excludedGenres = it.excludedGenres
-                    excludedTags = it.excludedTags
-                    tags = it.tags
-                    season = it.season
-                    seasonYear = it.seasonYear
-                    format = it.format
-                    page = it.page
-                    hasNextPage = it.hasNextPage
-                }
+            model.loading = false
 
-                val prev = model.searchResults.results.size
-                model.searchResults.results.addAll(it.results)
-                mediaAdaptor.notifyItemRangeInserted(prev, it.results.size)
-
-                progressAdapter.bar?.visibility = if (it.hasNextPage) View.VISIBLE else View.GONE
+            if (it == null) {
+                progressAdapter.bar?.visibility = View.GONE
+                return@observe
             }
+
+            val state = model.searchResults
+
+            if (it.page <= state.page && state.results.isNotEmpty()) {
+                progressAdapter.bar?.visibility =
+                    if (state.hasNextPage) View.VISIBLE else View.GONE
+                return@observe
+            }
+
+            state.apply {
+                onList = it.onList
+                isAdult = it.isAdult
+                perPage = it.perPage
+                search = it.search
+                sort = it.sort
+                genres = it.genres
+                excludedGenres = it.excludedGenres
+                excludedTags = it.excludedTags
+                tags = it.tags
+                season = it.season
+                seasonYear = it.seasonYear
+                format = it.format
+                page = it.page
+                hasNextPage = it.hasNextPage
+            }
+
+            val existing = state.results.mapTo(HashSet()) { m -> m.id }
+            val fresh = it.results.filter { m -> existing.add(m.id) }
+
+            val prev = state.results.size
+            state.results.addAll(fresh)
+            mediaAdaptor.notifyItemRangeInserted(prev, fresh.size)
+
+            progressAdapter.bar?.visibility = if (it.hasNextPage) View.VISIBLE else View.GONE
         }
 
         progressAdapter.ready.observe(this) {
@@ -146,16 +164,23 @@ class SearchActivity : AppCompatActivity() {
                 } else
                     headerAdaptor.requestFocus?.run()
 
-                if(intent.getBooleanExtra("search",false)) search()
+                if (intent.getBooleanExtra("search", false)) search()
             }
         }
     }
 
     private var searchTimer = Timer()
-    private var loading = false
+
     fun search() {
-        val size = model.searchResults.results.size
-        model.searchResults.results.clear()
+        model.generation++
+        model.loading = true
+
+        val state = model.searchResults
+        state.page = 0
+        state.hasNextPage = false
+
+        val size = state.results.size
+        state.results.clear()
         runOnUiThread {
             mediaAdaptor.notifyItemRangeRemoved(0, size)
         }
@@ -167,9 +192,7 @@ class SearchActivity : AppCompatActivity() {
         val timerTask: TimerTask = object : TimerTask() {
             override fun run() {
                 scope.launch(Dispatchers.IO) {
-                    loading = true
                     model.loadSearch(result)
-                    loading = false
                 }
             }
         }

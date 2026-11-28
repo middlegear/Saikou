@@ -14,7 +14,10 @@ import kotlinx.coroutines.withContext
  * should call [Anilist.executeQuery] with `cache = null` to skip this entirely.
  */
 object AnilistCache {
-    const val SIX_HOURS_MINUTES = 6 * 60
+    const val SIX_HOURS = 6 * 60
+    const val TWELVE_HOURS = 12 * 60
+    const val TWENTY_FOUR_HOURS = 24 * 60
+    const val ONE_WEEK = 7 * 24 * 60
 
     private const val TAG = "AnilistCache"
 

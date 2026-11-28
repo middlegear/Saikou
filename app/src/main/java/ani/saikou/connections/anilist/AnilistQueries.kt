@@ -36,7 +36,7 @@ class AnilistQueries {
         val response: Query.Viewer?
         measureTimeMillis {
             response =
-                executeQuery("""{Viewer{name options{displayAdultContent}avatar{medium}bannerImage id mediaListOptions{rowOrder animeList{sectionOrder customLists}mangaList{sectionOrder customLists}}statistics{anime{episodesWatched}manga{chaptersRead}}}}""")
+                executeQuery("""{Viewer{name options{displayAdultContent}avatar{medium}bannerImage id mediaListOptions{rowOrder animeList{sectionOrder customLists}mangaList{sectionOrder customLists}}statistics{anime{episodesWatched}manga{chaptersRead}}}}""", cache =AnilistCache.ONE_WEEK )
         }.also { println("time : $it") }
 
         val user = response?.data?.user
@@ -69,198 +69,222 @@ class AnilistQueries {
     fun mediaDetails(media: Media): Media {
         media.cameFromContinue = false
 
-        val query =
-            """{Media(id:${media.id}){id mediaListEntry{id status score(format:POINT_100) progress private notes repeat customLists updatedAt startedAt{year month day}completedAt{year month day}}isFavourite siteUrl idMal nextAiringEpisode{episode airingAt}source countryOfOrigin format duration season seasonYear startDate{year month day}endDate{year month day}genres studios(isMain:true){nodes{id name siteUrl}}description trailer { site id } synonyms tags { name rank isMediaSpoiler } characters(sort:[ROLE,FAVOURITES_DESC],perPage:25,page:1){edges{role node{id image{medium}name{userPreferred}}}}relations{edges{relationType(version:2)node{id idMal mediaListEntry{progress private score(format:POINT_100) status} episodes chapters nextAiringEpisode{episode} popularity meanScore isAdult isFavourite format title{english romaji userPreferred}type status(version:2)bannerImage coverImage{large}}}}staffPreview: staff(perPage: 8, sort: [RELEVANCE, ID]) {edges{role node{id name{userPreferred}}}}recommendations(sort:RATING_DESC){nodes{mediaRecommendation{id idMal mediaListEntry{progress private score(format:POINT_100) status} episodes chapters nextAiringEpisode{episode}meanScore isAdult isFavourite format title{english romaji userPreferred}type status(version:2)bannerImage coverImage{large}}}}externalLinks{url site}}}"""
 
-        runBlocking {
-            val anilist = async {
-                var response = executeQuery<Query.Media>(
-                    query,
-                    force = true,
-                    show = true,
-                )
-                if (response != null) {
-                    fun parse() {
-                        val fetchedMedia = response?.data?.media ?: return
+        val finished = media.status == "FINISHED"
+        val staticTtl: Int? = if (finished) AnilistCache.ONE_WEEK else null
 
-                        media.source = fetchedMedia.source?.toString()
-                        media.countryOfOrigin = fetchedMedia.countryOfOrigin
-                        media.format = fetchedMedia.format?.toString()
 
-                        media.startDate = fetchedMedia.startDate
-                        media.endDate = fetchedMedia.endDate
+        val userFields =
+            """mediaListEntry{id status score(format:POINT_100) progress private notes repeat customLists updatedAt startedAt{year month day}completedAt{year month day}}isFavourite nextAiringEpisode{episode airingAt}"""
 
-                        if (fetchedMedia.genres != null) {
-                            media.genres = arrayListOf()
-                            fetchedMedia.genres?.forEach { i ->
-                                media.genres.add(i)
-                            }
-                        }
+        // Stable once a show has finished
+        val staticFields =
+            """siteUrl idMal source countryOfOrigin format duration season seasonYear startDate{year month day}endDate{year month day}genres studios(isMain:true){nodes{id name siteUrl}}description trailer { site id } synonyms tags { name rank isMediaSpoiler } characters(sort:[ROLE,FAVOURITES_DESC],perPage:25,page:1){edges{role node{id image{medium}name{userPreferred}}}}relations{edges{relationType(version:2)node{id idMal mediaListEntry{progress private score(format:POINT_100) status} episodes chapters nextAiringEpisode{episode} popularity meanScore isAdult isFavourite format title{english romaji userPreferred}type status(version:2)bannerImage coverImage{large}}}}staffPreview: staff(perPage: 8, sort: [RELEVANCE, ID]) {edges{role node{id name{userPreferred}}}}recommendations(sort:RATING_DESC){nodes{mediaRecommendation{id idMal mediaListEntry{progress private score(format:POINT_100) status} episodes chapters nextAiringEpisode{episode}meanScore isAdult isFavourite format title{english romaji userPreferred}type status(version:2)bannerImage coverImage{large}}}}externalLinks{url site}"""
 
-                        media.trailer = fetchedMedia.trailer?.let { i ->
-                            if (i.site != null && i.site.toString() == "youtube")
-                                "${i.id.toString().trim('"')}"
-                            else null
-                        }
+        val staticQuery = "{Media(id:${media.id}){id $staticFields}}"
+        val userQuery = "{Media(id:${media.id}){id $userFields}}"
 
-                        fetchedMedia.synonyms?.apply {
-                            media.synonyms = arrayListOf()
-                            this.forEach { i ->
-                                media.synonyms.add(i)
-                            }
-                        }
+        fun parseStatic(response: Query.Media?) {
+            val fetchedMedia = response?.data?.media ?: return
 
-                        fetchedMedia.tags?.apply {
-                            media.tags = arrayListOf()
-                            this.forEach { i ->
-                                if (i.isMediaSpoiler == false)
-                                    media.tags.add("${i.name} : ${i.rank.toString()}%")
-                            }
-                        }
+            media.source = fetchedMedia.source?.toString()
+            media.countryOfOrigin = fetchedMedia.countryOfOrigin
+            media.format = fetchedMedia.format?.toString()
 
-                        media.description = fetchedMedia.description.toString()
+            media.startDate = fetchedMedia.startDate
+            media.endDate = fetchedMedia.endDate
 
-                        if (fetchedMedia.characters != null) {
-                            media.characters = arrayListOf()
-                            fetchedMedia.characters?.edges?.forEach { i ->
-                                i.node?.apply {
-                                    media.characters?.add(
-                                        Character(
-                                            id = id,
-                                            name = i.node?.name?.userPreferred,
-                                            image = i.node?.image?.medium,
-                                            banner = media.banner ?: media.cover,
-                                            role = when (i.role.toString()) {
-                                                "MAIN" -> currContext()?.getString(R.string.main_role)
-                                                    ?: "MAIN"
+            if (fetchedMedia.genres != null) {
+                media.genres = arrayListOf()
+                fetchedMedia.genres?.forEach { i ->
+                    media.genres.add(i)
+                }
+            }
 
-                                                "SUPPORTING" -> currContext()?.getString(R.string.supporting_role)
-                                                    ?: "SUPPORTING"
+            media.trailer = fetchedMedia.trailer?.let { i ->
+                if (i.site != null && i.site.toString() == "youtube")
+                    "${i.id.toString().trim('"')}"
+                else null
+            }
 
-                                                else -> i.role.toString()
-                                            }
-                                        )
-                                    )
+            fetchedMedia.synonyms?.apply {
+                media.synonyms = arrayListOf()
+                this.forEach { i ->
+                    media.synonyms.add(i)
+                }
+            }
+
+            fetchedMedia.tags?.apply {
+                media.tags = arrayListOf()
+                this.forEach { i ->
+                    if (i.isMediaSpoiler == false)
+                        media.tags.add("${i.name} : ${i.rank.toString()}%")
+                }
+            }
+
+            media.description = fetchedMedia.description.toString()
+
+            if (fetchedMedia.characters != null) {
+                media.characters = arrayListOf()
+                fetchedMedia.characters?.edges?.forEach { i ->
+                    i.node?.apply {
+                        media.characters?.add(
+                            Character(
+                                id = id,
+                                name = i.node?.name?.userPreferred,
+                                image = i.node?.image?.medium,
+                                banner = media.banner ?: media.cover,
+                                role = when (i.role.toString()) {
+                                    "MAIN" -> currContext()?.getString(R.string.main_role)
+                                        ?: "MAIN"
+
+                                    "SUPPORTING" -> currContext()?.getString(R.string.supporting_role)
+                                        ?: "SUPPORTING"
+
+                                    else -> i.role.toString()
                                 }
-                            }
-                        }
-                        if (fetchedMedia.relations != null) {
-                            media.relations = arrayListOf()
-                            fetchedMedia.relations?.edges?.forEach { mediaEdge ->
-                                val m = Media(mediaEdge)
-                                media.relations?.add(m)
-                                if (m.relation == "SEQUEL") {
-                                    media.sequel =
-                                        if ((media.sequel?.popularity ?: 0) < (m.popularity
-                                                ?: 0)
-                                        ) m else media.sequel
-                                } else if (m.relation == "PREQUEL") {
-                                    media.prequel =
-                                        if ((media.prequel?.popularity ?: 0) < (m.popularity
-                                                ?: 0)
-                                        ) m else media.prequel
-                                }
-                            }
-                            media.relations?.sortByDescending { it.popularity }
-                            media.relations?.sortByDescending { it.startDate?.year }
-                            media.relations?.sortBy { it.relation }
-                        }
-                        if (fetchedMedia.recommendations != null) {
-                            media.recommendations = arrayListOf()
-                            fetchedMedia.recommendations?.nodes?.forEach { i ->
-                                i.mediaRecommendation?.apply {
-                                    media.recommendations?.add(Media(this))
-                                }
-                            }
-                        }
-
-                        if (fetchedMedia.mediaListEntry != null) {
-                            fetchedMedia.mediaListEntry?.apply {
-                                media.userProgress = progress
-                                media.isListPrivate = private ?: false
-                                media.notes = notes
-                                media.userListId = id
-                                media.userScore = score?.toInt() ?: 0
-                                media.userStatus = status?.toString()
-                                media.inCustomListsOf = customLists?.toMutableMap()
-                                media.userRepeat = repeat ?: 0
-                                media.userUpdatedAt = updatedAt?.toString()?.toLong()?.times(1000)
-                                media.userCompletedAt = completedAt ?: FuzzyDate()
-                                media.userStartedAt = startedAt ?: FuzzyDate()
-                            }
-                        } else {
-                            media.isListPrivate = false
-                            media.userStatus = null
-                            media.userListId = null
-                            media.userProgress = null
-                            media.userScore = 0
-                            media.userRepeat = 0
-                            media.userUpdatedAt = null
-                            media.userCompletedAt = FuzzyDate()
-                            media.userStartedAt = FuzzyDate()
-                        }
-
-                        if (media.anime != null) {
-                            media.anime.episodeDuration = fetchedMedia.duration
-                            media.anime.season = fetchedMedia.season?.toString()
-                            media.anime.seasonYear = fetchedMedia.seasonYear
-
-                            fetchedMedia.studios?.nodes?.apply {
-                                if (isNotEmpty()) {
-                                    val firstStudio = get(0)
-                                    media.anime.mainStudio = Studio(
-                                        firstStudio.id.toString(),
-                                        firstStudio.name ?: "N/A"
-                                    )
-                                }
-                            }
-
-                            fetchedMedia.staff?.edges?.find { authorRoles.contains(it.role?.trim()) }?.node?.let {
-                                media.anime.author = Author(
-                                    it.id.toString(),
-                                    it.name?.userPreferred ?: "N/A"
-                                )
-                            }
-
-                            media.anime.nextAiringEpisodeTime =
-                                fetchedMedia.nextAiringEpisode?.airingAt?.toLong()
-
-                            fetchedMedia.externalLinks?.forEach { i ->
-                                when (i.site.lowercase()) {
-                                    "youtube" -> media.anime.youtube = i.url
-                                    "crunchyroll" -> media.crunchySlug =
-                                        i.url?.split("/")?.getOrNull(3)
-
-                                    "vrv" -> media.vrvId = i.url?.split("/")?.getOrNull(4)
-                                }
-                            }
-                        } else if (media.manga != null) {
-                            fetchedMedia.staff?.edges?.find { authorRoles.contains(it.role?.trim()) }?.node?.let {
-                                media.manga.author = Author(
-                                    it.id.toString(),
-                                    it.name?.userPreferred ?: "N/A"
-                                )
-                            }
-                        }
-                        media.shareLink = fetchedMedia.siteUrl
-                    }
-
-                    if (response.data?.media != null) {
-                        parse()
-                    } else {
-                        response = executeQuery(
-                            query,
-                            force = true,
-                            useToken = false,
-                            cache = AnilistCache.SIX_HOURS_MINUTES
+                            )
                         )
-                        if (response?.data?.media != null) parse()
                     }
                 }
             }
 
-            anilist.await()
+            if (fetchedMedia.relations != null) {
+                media.relations = arrayListOf()
+                fetchedMedia.relations?.edges?.forEach { mediaEdge ->
+                    val m = Media(mediaEdge)
+                    media.relations?.add(m)
+                    if (m.relation == "SEQUEL") {
+                        media.sequel =
+                            if ((media.sequel?.popularity ?: 0) < (m.popularity ?: 0)) m
+                            else media.sequel
+                    } else if (m.relation == "PREQUEL") {
+                        media.prequel =
+                            if ((media.prequel?.popularity ?: 0) < (m.popularity ?: 0)) m
+                            else media.prequel
+                    }
+                }
+                media.relations?.sortByDescending { it.popularity }
+                media.relations?.sortByDescending { it.startDate?.year }
+                media.relations?.sortBy { it.relation }
+            }
+
+            if (fetchedMedia.recommendations != null) {
+                media.recommendations = arrayListOf()
+                fetchedMedia.recommendations?.nodes?.forEach { i ->
+                    i.mediaRecommendation?.apply {
+                        media.recommendations?.add(Media(this))
+                    }
+                }
+            }
+
+            if (media.anime != null) {
+                media.anime.episodeDuration = fetchedMedia.duration
+                media.anime.season = fetchedMedia.season?.toString()
+                media.anime.seasonYear = fetchedMedia.seasonYear
+
+                fetchedMedia.studios?.nodes?.apply {
+                    if (isNotEmpty()) {
+                        val firstStudio = get(0)
+                        media.anime.mainStudio = Studio(
+                            firstStudio.id.toString(),
+                            firstStudio.name ?: "N/A"
+                        )
+                    }
+                }
+
+                fetchedMedia.staff?.edges?.find { authorRoles.contains(it.role?.trim()) }?.node?.let {
+                    media.anime.author = Author(
+                        it.id.toString(),
+                        it.name?.userPreferred ?: "N/A"
+                    )
+                }
+
+                fetchedMedia.externalLinks?.forEach { i ->
+                    when (i.site.lowercase()) {
+                        "youtube" -> media.anime.youtube = i.url
+                        "crunchyroll" -> media.crunchySlug = i.url?.split("/")?.getOrNull(3)
+                        "vrv" -> media.vrvId = i.url?.split("/")?.getOrNull(4)
+                    }
+                }
+            } else if (media.manga != null) {
+                fetchedMedia.staff?.edges?.find { authorRoles.contains(it.role?.trim()) }?.node?.let {
+                    media.manga.author = Author(
+                        it.id.toString(),
+                        it.name?.userPreferred ?: "N/A"
+                    )
+                }
+            }
+
+            media.shareLink = fetchedMedia.siteUrl
         }
+
+        fun parseUser(response: Query.Media?) {
+            val fetchedMedia = response?.data?.media ?: return
+
+            val entry = fetchedMedia.mediaListEntry
+            if (entry != null) {
+                entry.apply {
+                    media.userProgress = progress
+                    media.isListPrivate = private ?: false
+                    media.notes = notes
+                    media.userListId = id
+                    media.userScore = score?.toInt() ?: 0
+                    media.userStatus = status?.toString()
+                    media.inCustomListsOf = customLists?.toMutableMap()
+                    media.userRepeat = repeat ?: 0
+                    media.userUpdatedAt = updatedAt?.toString()?.toLong()?.times(1000)
+                    media.userCompletedAt = completedAt ?: FuzzyDate()
+                    media.userStartedAt = startedAt ?: FuzzyDate()
+                }
+            } else {
+                media.isListPrivate = false
+                media.userStatus = null
+                media.userListId = null
+                media.userProgress = null
+                media.userScore = 0
+                media.userRepeat = 0
+                media.userUpdatedAt = null
+                media.userCompletedAt = FuzzyDate()
+                media.userStartedAt = FuzzyDate()
+            }
+
+            if (media.anime != null) {
+                media.anime.nextAiringEpisodeTime =
+                    fetchedMedia.nextAiringEpisode?.airingAt?.toLong()
+            }
+        }
+
+        runBlocking {
+            val staticJob = async {
+                var res = executeQuery<Query.Media>(
+                    staticQuery,
+                    force = true,
+                    cache = staticTtl
+                )
+                if (res?.data?.media == null) {
+                    res = executeQuery<Query.Media>(
+                        staticQuery,
+                        force = true,
+                        useToken = false,
+                        cache = staticTtl ?: AnilistCache.SIX_HOURS
+                    )
+                }
+                res
+            }
+
+            val userJob = async {
+                var res = executeQuery<Query.Media>(userQuery, force = true)
+                if (res?.data?.media == null) {
+                    res = executeQuery<Query.Media>(userQuery, force = true, useToken = false)
+                }
+                res
+            }
+
+            parseStatic(staticJob.await())
+            parseUser(userJob.await())
+        }
+
         return media
     }
 
@@ -339,7 +363,7 @@ class AnilistQueries {
             val response =
                 executeQuery<Query.Page>(
                     """ { Page(page: 1, perPage:30) { pageInfo { total currentPage hasNextPage } recommendations(sort: RATING_DESC, onList: true) { rating userRating mediaRecommendation { id idMal isAdult mediaListEntry { progress private score(format:POINT_100) status } chapters isFavourite format episodes nextAiringEpisode {episode} popularity meanScore isFavourite format title {english romaji userPreferred } type status(version: 2) bannerImage coverImage { large } } } } } """,
-                    cache = AnilistCache.SIX_HOURS_MINUTES
+                    cache = AnilistCache.TWENTY_FOUR_HOURS
                 )
             response?.data?.page?.apply {
                 recommendations?.onEach {
@@ -357,7 +381,6 @@ class AnilistQueries {
             val res =
                 executeQuery<Query.MediaListCollection>(
                     """ { MediaListCollection(userId: ${Anilist.userid}, type: $type, status: PLANNING , sort: MEDIA_POPULARITY_DESC ) { lists { entries { media { id mediaListEntry { progress private score(format:POINT_100) status } idMal type isAdult popularity status(version: 2) chapters episodes nextAiringEpisode {episode} meanScore isFavourite format bannerImage coverImage{large} title { english romaji userPreferred } } } } } } """,
-                    cache = AnilistCache.SIX_HOURS_MINUTES
                 )
             res?.data?.mediaListCollection?.lists?.forEach { li ->
                 li.entries?.forEach {
@@ -529,7 +552,7 @@ class AnilistQueries {
             try {
                 val genreQuery =
                     """{ Page(perPage: 10){media(genre:"$genre", sort: TRENDING_DESC, type: ANIME, countryOfOrigin:"JP") {id bannerImage title{english romaji userPreferred} } } }"""
-                executeQuery<Query.Page>(genreQuery, force = true)?.data?.page?.media?.forEach {
+                executeQuery<Query.Page>(genreQuery, force = true, cache = AnilistCache.ONE_WEEK)?.data?.page?.media?.forEach {
                     if (genres.checkId(it.id) && it.bannerImage != null) {
                         genres[genre] = Genre(
                             genre,
@@ -849,7 +872,7 @@ Page(page:$page,perPage:50) {
         executeQuery<Query.Character>(
             query,
             force = true,
-            cache = AnilistCache.SIX_HOURS_MINUTES
+            cache = AnilistCache.ONE_WEEK
         )?.data?.character?.apply {
             character.age = age
             character.gender = gender
@@ -917,7 +940,7 @@ Page(page:$page,perPage:50) {
                 executeQuery<Query.Studio>(
                     query(page),
                     force = true,
-                    cache = AnilistCache.SIX_HOURS_MINUTES
+                    cache = AnilistCache.ONE_WEEK
                 )?.data?.studio?.media?.let {
                     it.edges?.forEach { i ->
                         i.node?.apply {
@@ -995,7 +1018,7 @@ Page(page:$page,perPage:50) {
                 executeQuery<Query.Author>(
                     query(page),
                     force = true,
-                    cache = AnilistCache.SIX_HOURS_MINUTES
+                    cache = AnilistCache.ONE_WEEK
                 )?.data?.author?.staffMedia?.let {
                     it.edges?.forEach { i ->
                         i.node?.apply {

@@ -53,7 +53,8 @@ class AnilistHomeViewModel : ViewModel() {
 
     private val animePlanned: MutableLiveData<ArrayList<Media>> = MutableLiveData(null)
     fun getAnimePlanned(): LiveData<ArrayList<Media>> = animePlanned
-    suspend fun setAnimePlanned() = animePlanned.postValue(Anilist.query.continueMedia("ANIME", true))
+    suspend fun setAnimePlanned() =
+        animePlanned.postValue(Anilist.query.continueMedia("ANIME", true))
 
     private val mangaContinue: MutableLiveData<ArrayList<Media>> = MutableLiveData(null)
     fun getMangaContinue(): LiveData<ArrayList<Media>> = mangaContinue
@@ -88,6 +89,7 @@ class AnilistHomeViewModel : ViewModel() {
     var loaded: Boolean = false
     val genres: MutableLiveData<Boolean?> = MutableLiveData(null)
 }
+
 class AnilistAnimeViewModel : ViewModel() {
     var searched = false
     var notSet = true
@@ -106,7 +108,7 @@ class AnilistAnimeViewModel : ViewModel() {
                 season = season,
                 seasonYear = year,
                 hd = true,
-                cache = AnilistCache.SIX_HOURS_MINUTES
+                cache = AnilistCache.TWELVE_HOURS
             )?.results
         )
     }
@@ -133,7 +135,7 @@ class AnilistAnimeViewModel : ViewModel() {
                 onList = if (onList) null else false,
                 sort = sort,
                 genres = genres,
-                cache = AnilistCache.SIX_HOURS_MINUTES
+                cache = AnilistCache.ONE_WEEK
             )
         )
     }
@@ -151,7 +153,7 @@ class AnilistAnimeViewModel : ViewModel() {
                 r.format,
                 r.isAdult,
                 r.onList,
-                cache = AnilistCache.SIX_HOURS_MINUTES
+                cache = AnilistCache.ONE_WEEK
             )
         )
     }
@@ -174,7 +176,7 @@ class AnilistMangaViewModel : ViewModel() {
                 perPage = 10,
                 sort = Anilist.sortBy[2],
                 hd = true,
-                cache = AnilistCache.SIX_HOURS_MINUTES
+                cache = AnilistCache.TWENTY_FOUR_HOURS
             )?.results
         )
     }
@@ -188,7 +190,7 @@ class AnilistMangaViewModel : ViewModel() {
                 perPage = 10,
                 sort = Anilist.sortBy[0],
                 format = "MANGA",
-                cache = AnilistCache.SIX_HOURS_MINUTES
+                cache = AnilistCache.ONE_WEEK
             )?.results
         )
     }
@@ -209,7 +211,7 @@ class AnilistMangaViewModel : ViewModel() {
                 onList = if (onList) null else false,
                 sort = sort,
                 genres = genres,
-                cache = AnilistCache.SIX_HOURS_MINUTES
+                cache = AnilistCache.ONE_WEEK
             )
         )
     }
@@ -244,67 +246,58 @@ class AnilistSearch : ViewModel() {
     lateinit var searchResults: SearchResults
     private val result: MutableLiveData<SearchResults?> = MutableLiveData(null)
 
+    @Volatile
+    var generation = 0
+
+    @Volatile
+    var loading = false
+
     fun getSearch(): LiveData<SearchResults?> = result
 
-
+    private suspend fun fetch(r: SearchResults, page: Int): SearchResults? {
+        val enforcedFormat = if (r.type == "MANGA") "MANGA" else r.format
+        return Anilist.query.search(
+            type = r.type,
+            page = page,
+            perPage = r.perPage ?: 50,
+            search = r.search,
+            sort = r.sort,
+            genres = r.genres,
+            tags = r.tags,
+            format = enforcedFormat,
+            isAdult = r.isAdult,
+            onList = r.onList,
+            excludedGenres = r.excludedGenres,
+            excludedTags = r.excludedTags,
+            seasonYear = r.seasonYear,
+            season = r.season,
+        )
+    }
 
     suspend fun loadSearch(r: SearchResults) = withContext(Dispatchers.IO) {
-        val enforcedFormat = if (r.type == "MANGA") "MANGA" else r.format
+        val gen = generation
         try {
-            val res = Anilist.query.search(
-                type = r.type,
-                page = r.page,
-                perPage = r.perPage,
-                search = r.search,
-                sort = r.sort,
-                genres = r.genres,
-                tags = r.tags,
-                format = enforcedFormat,
-                isAdult = r.isAdult,
-                onList = r.onList,
-                excludedGenres = r.excludedGenres,
-                excludedTags = r.excludedTags,
-                seasonYear = r.seasonYear,
-                season = r.season
-            )
-            result.postValue(res)
+            val res = fetch(r, 1)
+            if (gen == generation) result.postValue(res)
         } catch (e: Exception) {
             e.printStackTrace()
-            result.postValue(null)
+            if (gen == generation) result.postValue(null)
         }
     }
 
     suspend fun loadNextPage(r: SearchResults) = withContext(Dispatchers.IO) {
-        val enforcedFormat = if (r.type == "MANGA") "MANGA" else r.format
+        val gen = generation
         try {
             val nextPage = r.page + 1
-            val res = Anilist.query.search(
-                type = r.type,
-                page = nextPage,
-                perPage = r.perPage,
-                search = r.search,
-                sort = r.sort,
-                genres = r.genres,
-                tags = r.tags,
-                format = enforcedFormat,
-                isAdult = r.isAdult,
-                onList = r.onList,
-                excludedGenres = r.excludedGenres,
-                excludedTags = r.excludedTags,
-                seasonYear = r.seasonYear,
-                season = r.season
-            )
-
-            if (res != null) {
-                res.page = nextPage
-            }
-            result.postValue(res)
+            val res = fetch(r, nextPage)
+            res?.page = nextPage
+            if (gen == generation) result.postValue(res)
         } catch (e: Exception) {
             e.printStackTrace()
+            if (gen == generation) result.postValue(null)
         }
     }
 }
-
 class GenresViewModel : ViewModel() {
     var genres: MutableMap<String, String>? = null
     var done = false
