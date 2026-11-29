@@ -1,4 +1,4 @@
-## Version 1.4.0-beta (28/11/2026)
+## Version 1.4.0-beta (29/11/2026)
 
 ### Features
 - **Manga:** Add Xcomic and Mangaball sources.
@@ -10,4 +10,4 @@
 
 ### Misc
 - **Version:** Bump mpv to 0.1.16.
-- **MPV:** Adjust `sub-ass-override` settings for subtitle fonts and sizing.
+- **MPV:** Adjust `sub-ass-override` settings for subtitle fonts

@@ -601,6 +601,17 @@ class MpvVideoPlayer(
         _isPlaying.value = isActuallyPlaying
     }
 
+    private var hasAutoSelectedAudio = false
+
+    private fun matchesLanguage(rawLang: String?, vararg codes: String): Boolean {
+        val lang = rawLang?.trim()?.lowercase() ?: return false
+        return codes.any { code ->
+            lang == code || lang.startsWith("$code-") || lang.startsWith("${code}_")
+        } || (codes.any { it.startsWith("en") } && lang.contains("english")) ||
+                (codes.any { it.startsWith("ja") || it.startsWith("jp") } &&
+                        (lang.contains("japanese") || lang.contains("jap")))
+    }
+
     private fun refreshTracks() {
         val mpv = player ?: return
         val trackListNode = mpv.getPropertyNode("track-list") ?: return
@@ -622,13 +633,25 @@ class MpvVideoPlayer(
             val aidStr = mpv.getPropertyString("aid") ?: "no"
             val currentAid = aidStr.toIntOrNull() ?: 0
 
-            val selected = audio.firstOrNull { it.language?.lowercase() == "en" }
-                ?: audio.firstOrNull { it.isDefault }
-                ?: audio.firstOrNull { it.language?.lowercase() == "ja" }
-                ?: audio.first()
+            if (!hasAutoSelectedAudio) {
+                val englishTrack = audio.firstOrNull { matchesLanguage(it.language, "en", "eng") }
+                val japaneseTrack = audio.firstOrNull { matchesLanguage(it.language, "ja", "jp", "jpn") }
+                val selected = englishTrack
+                    ?: japaneseTrack
+                    ?: audio.firstOrNull { it.isDefault }
+                    ?: audio.first()
 
-            if (selected.id != currentAid) mpv.setPropertyInt("aid", selected.id)
-            _currentAudioTrack.value = selected
+                if (englishTrack != null) {
+                    hasAutoSelectedAudio = true
+                }
+
+                if (selected.id != currentAid && selected.id > 0) {
+                    mpv.setPropertyInt("aid", selected.id)
+                }
+                _currentAudioTrack.value = selected
+            } else if (currentAid > 0) {
+                _currentAudioTrack.value = audio.firstOrNull { it.id == currentAid } ?: _currentAudioTrack.value
+            }
         } else {
             _currentAudioTrack.value = defaultAudioTrack
         }
@@ -652,10 +675,8 @@ class MpvVideoPlayer(
             _currentVideoTrack.value = defaultVideoTrack
         }
 
-
         refreshChapters()
     }
-
     private fun refreshChapters() {
         val mpv = player ?: return
         val node = mpv.getPropertyNode("chapter-list")
