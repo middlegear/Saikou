@@ -59,6 +59,8 @@ class AnimeHeaven : AnimeParser() {
                 Episode(
                     number = ep.episodeNumber.toString(),
                     link = ep.episodeId,
+                    isSub = ep.hasSub,
+                    isDub = ep.hasDub
                     )
             }
 
@@ -111,7 +113,9 @@ class AnimeHeaven : AnimeParser() {
     @Serializable
     private data class EpisodeItem(
         val episodeId: String,
-        val episodeNumber: Int
+        val episodeNumber: Int,
+        val hasSub: Boolean,
+        val hasDub: Boolean,
     )
 
 

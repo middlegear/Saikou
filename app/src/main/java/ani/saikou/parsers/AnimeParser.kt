@@ -32,7 +32,11 @@ abstract class AnimeParser : BaseParser() {
      * Returns the latest episode (If overriding, Make sure the episode is actually the latest episode)
      * Returns null, if no latest episode is found.
      * **/
-    open suspend fun getLatestEpisode(animeLink: String, extra: Map<String, String>?, latest: Float): Episode? {
+    open suspend fun getLatestEpisode(
+        animeLink: String,
+        extra: Map<String, String>?,
+        latest: Float
+    ): Episode? {
         return loadEpisodes(animeLink, extra)
             .maxByOrNull { it.number.toFloatOrNull() ?: 0f }
             ?.takeIf { latest < (it.number.toFloatOrNull() ?: 0.001f) }
@@ -43,7 +47,10 @@ abstract class AnimeParser : BaseParser() {
      *
      * This returns a Map of "Video Server's Name" & "Link/Data" of all the Video Servers present on the site, which can be further used by loadVideoServers() & loadSingleVideoServer()
      * **/
-    abstract suspend fun loadVideoServers(episodeLink: String, extra: Map<String, String>?): List<VideoServer>
+    abstract suspend fun loadVideoServers(
+        episodeLink: String,
+        extra: Map<String, String>?
+    ): List<VideoServer>
 
 
     /**
@@ -79,17 +86,17 @@ abstract class AnimeParser : BaseParser() {
         }
 
         val extractor: VideoExtractor? = when (domain) {
-            "filemoon.to", "filemoon.sx"    -> FileMoon(server)
+            "filemoon.to", "filemoon.sx" -> FileMoon(server)
 
             "streamtape.com", "watchsb.com" -> StreamTape(server)
 
 
-            "alions.pro"                    -> ALions(server)
-            "awish.pro"                     -> AWish(server)
-            "dood.wf"                       -> DoodStream(server)
-            "ok.ru"                         -> OkRu(server)
-            "streamlare.com"                -> null // streamlare.com/e/vJ41zYN1aQblwA3g
-            else                            -> {
+            "alions.pro" -> ALions(server)
+            "awish.pro" -> AWish(server)
+            "dood.wf" -> DoodStream(server)
+            "ok.ru" -> OkRu(server)
+            "streamlare.com" -> null // streamlare.com/e/vJ41zYN1aQblwA3g
+            else -> {
                 println("$name : No extractor found for: $domain | ${server.embed.url}")
                 null
             }
@@ -109,7 +116,11 @@ abstract class AnimeParser : BaseParser() {
      *
      * Doesn't need to be overridden, if the parser is following the norm.
      * **/
-    open suspend fun loadByVideoServers(episodeUrl: String, extra: Map<String, String>?, callback: (VideoExtractor) -> Unit) {
+    open suspend fun loadByVideoServers(
+        episodeUrl: String,
+        extra: Map<String, String>?,
+        callback: (VideoExtractor) -> Unit
+    ) {
         tryWithSuspend(true) {
             loadVideoServers(episodeUrl, extra).asyncMap { server ->
                 currentCoroutineContext().ensureActive()
@@ -163,23 +174,19 @@ abstract class AnimeParser : BaseParser() {
     open var selectDub = false
 
 
-
 }
 
-/**
- * A class for containing Episode data of a particular parser
- * **/
 data class Episode(
     /**
      * Number of the Episode in "String",
      *
      * useful in cases where episode is not a number
-     * **/
+     */
     val number: String,
 
     /**
      * Link that links to the episode page containing videos
-     * **/
+     */
     val link: String,
 
     //Self-Descriptive
@@ -187,10 +194,12 @@ data class Episode(
     val thumbnail: FileUrl? = null,
     val description: String? = null,
     val isFiller: Boolean = false,
+    val isSub: Boolean = false,
+    val isDub: Boolean = false,
 
     /**
      * In case, you want to pass extra data
-     * **/
+     */
     val extra: Map<String, String>? = null,
 ) {
     constructor(
@@ -200,6 +209,8 @@ data class Episode(
         thumbnail: String,
         description: String? = null,
         isFiller: Boolean = false,
+        isSub: Boolean = false,
+        isDub: Boolean = false,
         extra: Map<String, String>? = null
-    ) : this(number, link, title, FileUrl(thumbnail), description, isFiller, extra)
+    ) : this(number, link, title, FileUrl(thumbnail), description, isFiller, isSub, isDub, extra)
 }

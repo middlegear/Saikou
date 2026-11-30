@@ -74,6 +74,10 @@ class EpisodeAdapter(
                 binding.itemEpisodeNumber.text = ep.number
                 binding.itemEpisodeTitle.text = title
 
+                binding.itemEpisodeSubIcon.visibility = if (ep.isSub) View.VISIBLE else View.GONE
+                binding.itemEpisodeDubIcon.visibility = if (ep.isDub) View.VISIBLE else View.GONE
+                binding.itemEpisodeThumbAudioRow.visibility = if (ep.isSub || ep.isDub) View.VISIBLE else View.GONE
+
                 if (ep.filler) {
                     binding.itemEpisodeFiller.visibility = View.VISIBLE
                     binding.itemEpisodeFillerView.visibility = View.VISIBLE
@@ -217,5 +221,3 @@ class EpisodeAdapter(
         type = t
     }
 }
-
-

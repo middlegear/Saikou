@@ -11,6 +11,8 @@ data class Episode(
     var desc: String? = null,
     var thumb: FileUrl? = null,
     var filler: Boolean = false,
+    var isSub: Boolean = false,
+    var isDub: Boolean = false,
     var selectedExtractor: String? = null,
     var selectedVideo: Int = 0,
     var selectedSubtitle: Int? = -1,
@@ -19,10 +21,8 @@ data class Episode(
     var allStreams: Boolean = false,
     var watched: Long? = null,
     var maxLength: Long? = null,
-    // Data needed by introDB for skiptimes
     var seasonNumber: Int? = null,
-    var seasonEpisodeNumber:Int? = null,
+    var seasonEpisodeNumber: Int? = null,
     val extra: Map<String, String>? = null,
 ) : Serializable
-
 

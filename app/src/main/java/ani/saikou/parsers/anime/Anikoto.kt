@@ -64,6 +64,8 @@ class Anikoto : AnimeParser() {
                     number = ep.episodeNumber.toString(),
                     link = ep.episodeId,
                     title = ep.title,
+                    isSub = ep.hasSub,
+                    isDub = ep.hasDub,
                 )
             }
         } ?: emptyList()
@@ -101,7 +103,10 @@ class Anikoto : AnimeParser() {
 
                             VideoServer(
                                 name = "${version.uppercase()} - ${item.serverName}",
-                                embed = FileUrl(resolved.result.url, mapOf("Referer" to "$SITE_URL/")),
+                                embed = FileUrl(
+                                    resolved.result.url,
+                                    mapOf("Referer" to "$SITE_URL/")
+                                ),
                             )
                         }.getOrNull()
                     }
@@ -134,6 +139,8 @@ class Anikoto : AnimeParser() {
         val episodeId: String,
         val title: String,
         val episodeNumber: Int,
+        val hasDub: Boolean ,
+        val hasSub: Boolean
     )
 
     @Serializable

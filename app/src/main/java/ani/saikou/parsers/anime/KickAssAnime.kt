@@ -59,6 +59,36 @@ class KickAssAnime : AnimeParser() {
             }
         } ?: emptyList()
 
+    private suspend fun fetchAllPagesForLang(animeLink: String, lang: String): List<EpisodeItem> {
+        val firstPage = runCatching {
+            client.get(
+                "$apiUrl/$animeLink/episodes",
+                params = mapOf("page" to "1", "lang" to lang)
+            ).parsed<EpisodesResponse>()
+        }.getOrNull() ?: return emptyList()
+
+        if (firstPage.result.isEmpty()) return emptyList()
+
+        val otherPages = if (firstPage.pages.size > 1) {
+            coroutineScope {
+                (2..firstPage.pages.size).map { page ->
+                    async {
+                        runCatching {
+                            client.get(
+                                "$apiUrl/$animeLink/episodes",
+                                params = mapOf("page" to page.toString(), "lang" to lang)
+                            ).parsed<EpisodesResponse>().result
+                        }.getOrDefault(emptyList())
+                    }
+                }.awaitAll().flatten()
+            }
+        } else {
+            emptyList()
+        }
+
+        return firstPage.result + otherPages
+    }
+
     override suspend fun loadEpisodes(
         animeLink: String,
         extra: Map<String, String>?
@@ -66,45 +96,59 @@ class KickAssAnime : AnimeParser() {
         tryWithSuspend(post = false, snackbar = true) {
             if (animeLink.isBlank()) return@tryWithSuspend emptyList()
 
+            val languages = client.get("$apiUrl/$animeLink/language")
+                .parsed<LanguagesResponse>().result
 
-            val languages = client.get("$apiUrl/$animeLink/language").parsed<LanguagesResponse>().result
-            val langOrder = languages.sortedWith(
-                compareBy<String>({ it != PREFERRED_LANG }, { it != SECONDARY_LANG })
-            )
-
-
-            for (lang in langOrder) {
-                val firstPage = runCatching {
-                    client.get(
-                        "$apiUrl/$animeLink/episodes",
-                        params = mapOf("page" to "1", "lang" to lang)
-                    ).parsed<EpisodesResponse>()
-                }.getOrNull()
-                if (firstPage == null || firstPage.result.isEmpty()) continue
-
-                val otherPages = coroutineScope {
-                    (2..firstPage.pages.size).map { page ->
-                        async {
-                            runCatching {
-                                client.get(
-                                    "$apiUrl/$animeLink/episodes",
-                                    params = mapOf("page" to page.toString(), "lang" to lang)
-                                ).parsed<EpisodesResponse>().result
-                            }.getOrDefault(emptyList())
-                        }
-                    }.awaitAll().flatten()
+            val (subEps, dubEps) = coroutineScope {
+                val subDeferred = async {
+                    if (PREFERRED_LANG in languages) fetchAllPagesForLang(animeLink, PREFERRED_LANG)
+                    else emptyList()
                 }
+                val dubDeferred = async {
+                    if (SECONDARY_LANG in languages) fetchAllPagesForLang(animeLink, SECONDARY_LANG)
+                    else emptyList()
+                }
+                subDeferred.await() to dubDeferred.await()
+            }
 
-                return@tryWithSuspend (firstPage.result + otherPages).map { ep ->
+            val subByNum = subEps.associateBy { it.episode_string }
+            val dubByNum = dubEps.associateBy { it.episode_string }
+
+            // Collect episode numbers preserving sub order first, then any dub-only episodes
+            val orderedNumbers = LinkedHashSet<String>().apply {
+                subEps.forEach { add(it.episode_string) }
+                dubEps.forEach { add(it.episode_string) }
+            }
+
+            if (orderedNumbers.isNotEmpty()) {
+                return@tryWithSuspend orderedNumbers.map { epNum ->
+                    val subItem = subByNum[epNum]
+                    val dubItem = dubByNum[epNum]
+                    val primary = subItem ?: dubItem!!
+
                     Episode(
-                        number = ep.episode_string,
-                        link = "$animeLink/episode/ep-${ep.episode_string}-${ep.slug}",
-                        title = ep.title?.takeIf { it.isNotBlank() } ?: "Episode ${ep.episode_string}"
+                        number = epNum,
+                        link = "$animeLink/episode/ep-${epNum}-${primary.slug}",
+                        title = primary.title?.takeIf { it.isNotBlank() } ?: "Episode $epNum",
+                        isSub = subItem != null,
+                        isDub = dubItem != null
                     )
                 }
             }
 
-            emptyList<Episode>()
+            // Fallback if a show only uses a language other than ja-JP or en-US
+            val fallbackLang = languages.firstOrNull { it != PREFERRED_LANG && it != SECONDARY_LANG }
+                ?: return@tryWithSuspend emptyList<Episode>()
+
+            fetchAllPagesForLang(animeLink, fallbackLang).map { ep ->
+                Episode(
+                    number = ep.episode_string,
+                    link = "$animeLink/episode/ep-${ep.episode_string}-${ep.slug}",
+                    title = ep.title?.takeIf { it.isNotBlank() } ?: "Episode ${ep.episode_string}",
+                    isSub = false,
+                    isDub = false
+                )
+            }
         } ?: emptyList()
 
     override suspend fun loadVideoServers(

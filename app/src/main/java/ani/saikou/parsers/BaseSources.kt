@@ -56,6 +56,8 @@ abstract class WatchSources : BaseSources() {
                     title = it.title,
                     desc = it.description,
                     thumb = it.thumbnail,
+                    isSub = it.isSub,
+                    isDub = it.isDub,
                     extra = it.extra
                 )
             }.toMutableMap()
