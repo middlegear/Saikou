@@ -2,7 +2,7 @@
 
 ### Features
 - **Anime:** Added audio language badges to  sources.
-- **Anime:** Add Aniwaves provider.
+
 
 ### Misc
 - **Mangaball:** Nuke mangaball.
