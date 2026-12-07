@@ -1,5 +1,4 @@
-## Version 1.4.0-beta (30/11/2026)
+## Version 1.4.1-beta (07/12/2026)
 
-### Features
-- **Anime:** Added audio language badges to sources that report track languages (support for multi-language sources like Anizone and Torrentio is WIP(idk)). 
-
+### Fixes
+- **Anime:** Added audio language badges to multi-audio sources. 

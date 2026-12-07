@@ -15,7 +15,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -59,34 +61,51 @@ class KickAssAnime : AnimeParser() {
             }
         } ?: emptyList()
 
+    /** Single episodes request. [page] = null omits the page param (used for the dub lookup). */
+    private suspend fun fetchEpisodesPage(
+        animeLink: String,
+        lang: String,
+        page: Int? = null
+    ): EpisodesResponse? = runCatching {
+        val params = buildMap {
+            put("lang", lang)
+            if (page != null) put("page", page.toString())
+        }
+        client.get("$apiUrl/$animeLink/episodes", params = params).parsed<EpisodesResponse>()
+    }.getOrNull()
+
+    /** Page 1, then only the pages the server actually reports, in parallel. */
     private suspend fun fetchAllPagesForLang(animeLink: String, lang: String): List<EpisodeItem> {
-        val firstPage = runCatching {
-            client.get(
-                "$apiUrl/$animeLink/episodes",
-                params = mapOf("page" to "1", "lang" to lang)
-            ).parsed<EpisodesResponse>()
-        }.getOrNull() ?: return emptyList()
+        val firstPage = fetchEpisodesPage(animeLink, lang, 1) ?: return emptyList()
 
-        if (firstPage.result.isEmpty()) return emptyList()
+        val extraPages = firstPage.pages
+            .mapNotNull { it.number }
+            .filter { it != 1 }
+            .distinct()
 
-        val otherPages = if (firstPage.pages.size > 1) {
+        val others = if (extraPages.isNotEmpty()) {
             coroutineScope {
-                (2..firstPage.pages.size).map { page ->
-                    async {
-                        runCatching {
-                            client.get(
-                                "$apiUrl/$animeLink/episodes",
-                                params = mapOf("page" to page.toString(), "lang" to lang)
-                            ).parsed<EpisodesResponse>().result
-                        }.getOrDefault(emptyList())
-                    }
+                extraPages.map { pageNum ->
+                    async { fetchEpisodesPage(animeLink, lang, pageNum)?.result.orEmpty() }
                 }.awaitAll().flatten()
             }
-        } else {
-            emptyList()
-        }
+        } else emptyList()
 
-        return firstPage.result + otherPages
+        return firstPage.result + others
+    }
+
+    /**
+     * One request: the response's page metadata lists every dubbed episode number,
+     * so there's no need to download each dub page.
+     */
+    private suspend fun fetchDubbedNumbers(animeLink: String): Set<Double> {
+        val res = fetchEpisodesPage(animeLink, SECONDARY_LANG) ?: return emptySet()
+        val nums = HashSet<Double>()
+        res.pages.forEach { page ->
+            page.eps.forEach { el -> (el as? JsonPrimitive)?.doubleOrNull?.let(nums::add) }
+        }
+        res.result.forEach { ep -> ep.numberValue?.let(nums::add) }
+        return nums
     }
 
     override suspend fun loadEpisodes(
@@ -99,54 +118,44 @@ class KickAssAnime : AnimeParser() {
             val languages = client.get("$apiUrl/$animeLink/language")
                 .parsed<LanguagesResponse>().result
 
-            val (subEps, dubEps) = coroutineScope {
+            val hasSub = PREFERRED_LANG in languages
+            val hasDub = SECONDARY_LANG in languages
+
+            // Sub pages and the single dub lookup run concurrently
+            val (subEps, dubbedNums) = coroutineScope {
                 val subDeferred = async {
-                    if (PREFERRED_LANG in languages) fetchAllPagesForLang(animeLink, PREFERRED_LANG)
-                    else emptyList()
+                    if (hasSub) fetchAllPagesForLang(animeLink, PREFERRED_LANG) else emptyList()
                 }
                 val dubDeferred = async {
-                    if (SECONDARY_LANG in languages) fetchAllPagesForLang(animeLink, SECONDARY_LANG)
-                    else emptyList()
+                    if (hasSub && hasDub) fetchDubbedNumbers(animeLink) else emptySet()
                 }
                 subDeferred.await() to dubDeferred.await()
             }
 
-            val subByNum = subEps.associateBy { it.episode_string }
-            val dubByNum = dubEps.associateBy { it.episode_string }
-
-            // Collect episode numbers preserving sub order first, then any dub-only episodes
-            val orderedNumbers = LinkedHashSet<String>().apply {
-                subEps.forEach { add(it.episode_string) }
-                dubEps.forEach { add(it.episode_string) }
-            }
-
-            if (orderedNumbers.isNotEmpty()) {
-                return@tryWithSuspend orderedNumbers.map { epNum ->
-                    val subItem = subByNum[epNum]
-                    val dubItem = dubByNum[epNum]
-                    val primary = subItem ?: dubItem!!
-
+            if (subEps.isNotEmpty()) {
+                return@tryWithSuspend subEps.map { ep ->
                     Episode(
-                        number = epNum,
-                        link = "$animeLink/episode/ep-${epNum}-${primary.slug}",
-                        title = primary.title?.takeIf { it.isNotBlank() } ?: "Episode $epNum",
-                        isSub = subItem != null,
-                        isDub = dubItem != null
+                        number = ep.episode_string,
+                        link = ep.toLink(animeLink),
+                        title = ep.displayTitle(),
+                        isSub = true,
+                        isDub = ep.numberValue?.let { it in dubbedNums } ?: false
                     )
                 }
             }
 
-            // Fallback if a show only uses a language other than ja-JP or en-US
+            // Fallback: show has no ja-JP episodes. Use any other language, else en-US.
             val fallbackLang = languages.firstOrNull { it != PREFERRED_LANG && it != SECONDARY_LANG }
+                ?: SECONDARY_LANG.takeIf { hasDub }
                 ?: return@tryWithSuspend emptyList<Episode>()
 
             fetchAllPagesForLang(animeLink, fallbackLang).map { ep ->
                 Episode(
                     number = ep.episode_string,
-                    link = "$animeLink/episode/ep-${ep.episode_string}-${ep.slug}",
-                    title = ep.title?.takeIf { it.isNotBlank() } ?: "Episode ${ep.episode_string}",
+                    link = ep.toLink(animeLink),
+                    title = ep.displayTitle(),
                     isSub = false,
-                    isDub = false
+                    isDub = fallbackLang == SECONDARY_LANG
                 )
             }
         } ?: emptyList()
@@ -174,6 +183,11 @@ class KickAssAnime : AnimeParser() {
         private const val SECONDARY_LANG = "en-US"
     }
 
+    private fun EpisodeItem.toLink(animeLink: String) = "$animeLink/episode/ep-$episode_string-$slug"
+
+    private fun EpisodeItem.displayTitle() =
+        title?.trim()?.takeIf { it.isNotEmpty() } ?: "Episode $episode_string"
+
     @Serializable
     private data class Poster(val url: String = "")
 
@@ -194,13 +208,23 @@ class KickAssAnime : AnimeParser() {
     @Serializable
     private data class EpisodeItem(
         val episode_string: String,
+        val episode_number: Double? = null,
         val title: String? = null,
         val slug: String
+    ) {
+        val numberValue: Double?
+            get() = episode_number ?: episode_string.toDoubleOrNull()
+    }
+
+    @Serializable
+    private data class PageItem(
+        val number: Int? = null,
+        val eps: List<JsonElement> = emptyList()
     )
 
     @Serializable
     private data class EpisodesResponse(
-        val pages: List<JsonElement> = emptyList(),
+        val pages: List<PageItem> = emptyList(),
         val result: List<EpisodeItem> = emptyList()
     )
 

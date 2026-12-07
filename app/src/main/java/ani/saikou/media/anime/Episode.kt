@@ -13,6 +13,8 @@ data class Episode(
     var filler: Boolean = false,
     var isSub: Boolean = false,
     var isDub: Boolean = false,
+    /** true when the scraper/source itself reported sub/dub info; the API must not override it */
+    var audioFromSource: Boolean = false,
     var selectedExtractor: String? = null,
     var selectedVideo: Int = 0,
     var selectedSubtitle: Int? = -1,
@@ -25,4 +27,3 @@ data class Episode(
     var seasonEpisodeNumber: Int? = null,
     val extra: Map<String, String>? = null,
 ) : Serializable
-

@@ -24,7 +24,17 @@ abstract class WatchSources : BaseSources() {
         val preloaded = res.episodes
         if (!preloaded.isNullOrEmpty()) {
             return preloaded.associateBy({ it.number }) {
-                Episode(it.number, it.link, it.title, it.description, it.thumbnail)
+                Episode(
+                    number = it.number,
+                    link = it.link,
+                    title = it.title,
+                    desc = it.description,
+                    thumb = it.thumbnail,
+                    isSub = it.isSub,
+                    isDub = it.isDub,
+                    audioFromSource = it.isSub || it.isDub,
+                    extra = it.extra
+                )
             }.toMutableMap()
         }
 
@@ -58,6 +68,7 @@ abstract class WatchSources : BaseSources() {
                     thumb = it.thumbnail,
                     isSub = it.isSub,
                     isDub = it.isDub,
+                    audioFromSource = it.isSub || it.isDub,
                     extra = it.extra
                 )
             }.toMutableMap()

@@ -4,6 +4,7 @@ import ani.saikou.Lazier
 import ani.saikou.lazyList
 import ani.saikou.parsers.anime.Anikoto
 import ani.saikou.parsers.anime.AnimeHeaven
+import ani.saikou.parsers.anime.Aniwaves
 import ani.saikou.parsers.anime.Anizone
 import ani.saikou.parsers.anime.Haho
 import ani.saikou.parsers.anime.HentaiFF
@@ -17,7 +18,8 @@ object AnimeSources : WatchSources() {
     override val list: List<Lazier<BaseParser>> = lazyList(
         "Torrentio" to ::Torrentio,
         "Anikoto" to ::Anikoto,
-        "KickAssAnime" to :: KickAssAnime,
+        "KickAssAnime" to ::KickAssAnime,
+//        "Aniwaves" to ::Aniwaves,
         "AnimeHeaven" to ::AnimeHeaven,
         "Anizone" to ::Anizone,
     )

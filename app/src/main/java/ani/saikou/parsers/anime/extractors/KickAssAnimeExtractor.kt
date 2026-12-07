@@ -80,14 +80,14 @@ class KickAssAnimeExtractor(override val server: VideoServer) : VideoExtractor()
             } else {
                 if (!html.contains("cid: '")) return VideoContainer(emptyList())
 
-                val isBird = name == "BirdStream"
+                // val isBird = name == "BirdStream"
                 val mid = if (name == "DuckStream") "mid" else "id"
                 val query = finalHttpUrl.queryParameter(mid) ?: return VideoContainer(emptyList())
 
                 val keyText = when (name) {
                     "VidStreaming" -> "e13d38099bf562e8b9851a652d2043d3"
                     "DuckStream" -> "4504447b74641ad972980a6b8ffd7631"
-                    "BirdStream" -> "4b14d0ff625163e3c9c7a47926484bf2"
+                    // "BirdStream" -> "4b14d0ff625163e3c9c7a47926484bf2"
                     else -> return VideoContainer(emptyList())
                 }
                 val key = keyText.toByteArray()
@@ -96,7 +96,8 @@ class KickAssAnimeExtractor(override val server: VideoServer) : VideoExtractor()
                 val timeStamp = (System.currentTimeMillis() / 1000 + 60).toString()
                 val route = cid[1].replace("player.php", "source.php")
 
-                val signatureInput = cid[0] + USER_AGENT + route + query + (if (isBird) "" else timeStamp) + keyText
+                // val signatureInput = cid[0] + USER_AGENT + route + query + (if (isBird) "" else timeStamp) + keyText
+                val signatureInput = cid[0] + USER_AGENT + route + query + timeStamp + keyText
                 val signature = MessageDigest.getInstance("SHA-1")
                     .digest(signatureInput.toByteArray())
                     .joinToString("") { "%02x".format(it) }
@@ -104,7 +105,8 @@ class KickAssAnimeExtractor(override val server: VideoServer) : VideoExtractor()
                 val sourceUrl = buildString {
                     append("https://").append(host).append(route)
                     append("?$mid=$query")
-                    if (!isBird) append("&e=$timeStamp")
+                    // if (!isBird) append("&e=$timeStamp")
+                    append("&e=$timeStamp")
                     append("&s=$signature")
                 }
 
@@ -133,8 +135,9 @@ class KickAssAnimeExtractor(override val server: VideoServer) : VideoExtractor()
                 val video = json.parseToJsonElement(decrypted) as? JsonObject ?: return VideoContainer(emptyList())
 
                 val hls = video["hls"].string().orEmpty()
-                val dash = video["dash"].string().orEmpty()
-                playlistUrl = fixUrl(hls.ifEmpty { dash })
+                // val dash = video["dash"].string().orEmpty()
+                // playlistUrl = fixUrl(hls.ifEmpty { dash })
+                playlistUrl = fixUrl(hls)
                 isHls = hls.isNotBlank()
 
                 (video["subtitles"] as? JsonArray).orEmpty()
@@ -150,7 +153,8 @@ class KickAssAnimeExtractor(override val server: VideoServer) : VideoExtractor()
             val videos = listOf(
                 Video(
                     quality = null,
-                    format = if (isHls) VideoType.M3U8 else VideoType.DASH,
+                    // format = if (isHls) VideoType.M3U8 else VideoType.DASH,
+                    format = if (isHls) VideoType.M3U8 else VideoType.CONTAINER,
                     file = FileUrl(playlistUrl, videoHeaders),
                     extraNote = name
                 )

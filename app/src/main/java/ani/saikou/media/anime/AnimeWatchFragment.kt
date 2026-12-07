@@ -1,16 +1,11 @@
 package ani.saikou.media.anime
 
 import android.annotation.SuppressLint
-import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.os.Parcelable
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
-import android.widget.ImageView
-import android.widget.LinearLayout
 import androidx.core.math.MathUtils
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
@@ -18,24 +13,18 @@ import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import ani.saikou.*
 import ani.saikou.databinding.FragmentAnimeWatchBinding
-import ani.saikou.databinding.ItemAnimeWatchBinding
-import ani.saikou.databinding.ItemChipBinding
 import ani.saikou.media.Media
 import ani.saikou.media.MediaDetailsViewModel
-import ani.saikou.media.SourceSearchDialogFragment
+import ani.saikou.others.AniDub
 import ani.saikou.parsers.AnimeParser
 import ani.saikou.parsers.AnimeSources
 import ani.saikou.parsers.HAnimeSources
-import ani.saikou.parsers.WatchSources
 import ani.saikou.settings.player.PlayerSettings
 import ani.saikou.settings.UserInterfaceSettings
-import com.google.android.material.chip.Chip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
 import kotlin.math.max
@@ -196,8 +185,10 @@ class AnimeWatchFragment : Fragment() {
         val episodes = media.anime!!.episodes!!
         val fillerEpisodes = media.anime?.fillerEpisodes ?: model.getFillerEpisodes().value
         val tmdbEpisodes = media.anime?.tmdbEpisodes ?: model.getTmdbEpisodes().value
+        val dubInfo = model.currentDubInfo()
 
         episodes.forEach { (i, episode) ->
+            AniDub.applyTo(episode, dubInfo)
             fillerEpisodes?.get(i)?.let { filler ->
                 episode.title = episode.title ?: filler.title
                 episode.filler = filler.filler

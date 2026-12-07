@@ -7,10 +7,8 @@ import ani.saikou.parsers.manga.*
 object MangaSources : MangaReadSources() {
     override val list: List<Lazier<BaseParser>> = lazyList(
 
-//        "AllManga" to ::AllManga,
         "MangaK" to ::MangaK,
         "WeebCentral" to ::WeebCentral,
-        "MangaBall" to ::MangaBall,
         "XComic" to :: XComic,
         "MangaRead" to ::MangaRead,
         "MangaKatana" to :: MangaKatana,

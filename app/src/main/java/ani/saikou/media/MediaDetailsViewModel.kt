@@ -27,6 +27,7 @@ import ani.saikou.snackString
 import ani.saikou.tryWithSuspend
 import ani.saikou.currContext
 import ani.saikou.R
+import ani.saikou.others.AniDub
 import ani.saikou.others.TheMovieDatabase
 import ani.saikou.FileUrl
 import com.bumptech.glide.load.resource.bitmap.BitmapTransformation
@@ -84,6 +85,14 @@ class MediaDetailsViewModel : ViewModel() {
                             logger("Failed to load filler episodes: ${e.message}", true)
                         }
                     }
+
+                    launch {
+                        try {
+                            loadDubInfo(mediaDetails)
+                        } catch (e: Exception) {
+                            logger("Failed to load dub info: ${e.message}", true)
+                        }
+                    }
                 }
 
                 loading = false
@@ -97,6 +106,13 @@ class MediaDetailsViewModel : ViewModel() {
             viewModelScope.launch(Dispatchers.IO) {
                 launch { loadTmdbEpisodes(m) }
                 launch { loadFillerEpisodes(m) }
+                launch {
+                    try {
+                        loadDubInfo(m)
+                    } catch (e: Exception) {
+                        logger("Failed to load dub info: ${e.message}", true)
+                    }
+                }
             }
         }
     }
@@ -152,6 +168,24 @@ class MediaDetailsViewModel : ViewModel() {
         }
     }
 
+    private var dubInfoMediaId: Int? = null
+    private var dubInfo: AniDub.DubInfo? = null
+
+    fun currentDubInfo(): AniDub.DubInfo? = dubInfo
+
+    suspend fun loadDubInfo(s: Media) {
+        tryWithSuspend {
+            if (dubInfoMediaId == s.id) return@tryWithSuspend
+            val result = AniDub.getEnglishDub(s) ?: return@tryWithSuspend // don't cache failures
+            dubInfo = result
+            dubInfoMediaId = s.id
+            if (epsLoaded.isNotEmpty()) {
+                epsLoaded.values.forEach { applyMetadataToEpisodes(it, s) }
+                episodes.postValue(epsLoaded)
+            }
+        }
+    }
+
     private fun applyMetadataToEpisodes(
         episodes: MutableMap<String, Episode>,
         media: Media
@@ -160,6 +194,8 @@ class MediaDetailsViewModel : ViewModel() {
         val filler = fillerEpisodes.value
 
         episodes.forEach { (num, ep) ->
+            AniDub.applyTo(ep, dubInfo)
+
             filler?.get(num)?.let { f ->
                 ep.title = ep.title ?: f.title
                 ep.filler = f.filler
