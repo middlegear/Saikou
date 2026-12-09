@@ -17,7 +17,7 @@ import ani.saikou.*
 import ani.saikou.databinding.FragmentAnimeWatchBinding
 import ani.saikou.media.Media
 import ani.saikou.media.MediaDetailsViewModel
-import ani.saikou.others.AniDub
+import ani.saikou.others.TheMovieDatabase
 import ani.saikou.parsers.AnimeParser
 import ani.saikou.parsers.AnimeSources
 import ani.saikou.parsers.HAnimeSources
@@ -185,10 +185,11 @@ class AnimeWatchFragment : Fragment() {
         val episodes = media.anime!!.episodes!!
         val fillerEpisodes = media.anime?.fillerEpisodes ?: model.getFillerEpisodes().value
         val tmdbEpisodes = media.anime?.tmdbEpisodes ?: model.getTmdbEpisodes().value
-        val dubInfo = model.currentDubInfo()
+        val audioInfo = model.currentAudioInfo()
 
         episodes.forEach { (i, episode) ->
-            AniDub.applyTo(episode, dubInfo)
+            TheMovieDatabase.applyAudioInfo(episode, audioInfo)
+
             fillerEpisodes?.get(i)?.let { filler ->
                 episode.title = episode.title ?: filler.title
                 episode.filler = filler.filler

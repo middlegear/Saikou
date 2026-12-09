@@ -23,14 +23,15 @@ object TheMovieDatabase {
 
     val hostUrl: String = BuildConfig.SERVER_URL
     val apiKey: String = BuildConfig.MY_CUSTOM_API_KEY
-    private suspend fun fetchMetadata(media: Media): TmdbMetaResponse? {
-        val anilistId = media.id
-        return tryWithSuspend {
-            val url = "${hostUrl}/api/anilist/anime/$anilistId/meta"
-            val response = client.get(url, timeout = 20L, headers = mapOf("x-api-key" to apiKey))
-            response.parsed<TmdbMetaResponse>()
+
+    private val authHeaders get() = mapOf("x-api-key" to apiKey)
+
+    private suspend fun fetchMetadata(media: Media): TmdbMetaResponse? =
+        tryWithSuspend {
+            val url = "$hostUrl/api/anilist/anime/${media.id}/meta"
+            client.get(url, timeout = 20L, headers = authHeaders)
+                .parsed<TmdbMetaResponse>()
         }
-    }
 
     suspend fun getTmdbEpisodesDetails(media: Media): Map<String, Episode>? {
         val result = fetchMetadata(media) ?: return null
@@ -39,21 +40,17 @@ object TheMovieDatabase {
         media.idTMDB = data.tmdbId.toString()
 
         val bestLogo = data.artWorks?.logos?.firstOrNull()
-
-        val bestBackdrop = data.backdrop
-            ?: data.artWorks?.backdrop?.firstOrNull()
+        val bestBackdrop = data.backdrop ?: data.artWorks?.backdrop?.firstOrNull()
 
         media.anime?.tmdbLogo = bestLogo
         media.anime?.tmdbBackdrop = bestBackdrop
-
 
         preloadArtwork(bestLogo, bestBackdrop)
 
         val episodes = data.parsedEpisodes ?: return null
 
         return episodes.mapNotNull { ep ->
-            val key = ep.episodeNumber?.toString()
-                ?: return@mapNotNull null
+            val key = ep.episodeNumber?.toString() ?: return@mapNotNull null
 
             key to Episode(
                 number = key,
@@ -78,7 +75,6 @@ object TheMovieDatabase {
                         .skipMemoryCache(false)
                         .preload()
                 } catch (_: Exception) {
-
                 }
             }
         }
@@ -101,14 +97,13 @@ object TheMovieDatabase {
         }
 
         return tryWithSuspend {
-            val response = client.get(url)
-            val data = response.parsed<SkipTimeResponse>()
+            val data = client.get(url).parsed<SkipTimeResponse>()
             mapSkipTimesToUnified(data)
         }
     }
 
-    private fun mapSkipTimesToUnified(res: SkipTimeResponse): List<PlayerRepository.SkipInterval> {
-        return buildList {
+    private fun mapSkipTimesToUnified(res: SkipTimeResponse): List<PlayerRepository.SkipInterval> =
+        buildList {
             fun addSegments(type: String, segments: List<RawSkipSegment>) {
                 segments.forEach { segment ->
                     val startMs = segment.startMs ?: 0L
@@ -132,7 +127,52 @@ object TheMovieDatabase {
             addSegments("Ending", res.credits)
             addSegments("Preview", res.preview)
         }
+
+    suspend fun getAudioInfo(media: Media): AniScheduleEpisodeInfo? =
+        tryWithSuspend {
+            val url = "$hostUrl/api/anilist/anime/${media.id}/anischedule"
+            client.get(url, timeout = 20L, headers = authHeaders)
+                .parsed<AniScheduleResponse>()
+                .data
+                ?.episodeInfo
+        }
+
+    private fun isAired(audio: AniScheduleAudio?, number: String): Boolean {
+        val total = audio?.total ?: return false
+        if (total <= 0) return false
+        val num = number.toFloatOrNull() ?: return false
+        return num <= total
     }
+
+    fun applyAudioInfo(ep: Episode, info: AniScheduleEpisodeInfo?) {
+        if (ep.audioFromSource) return
+
+        val sub = info?.sub
+        ep.isSub = if (sub?.total != null) isAired(sub, ep.number) else true
+        ep.isDub = isAired(info?.dub, ep.number)
+    }
+
+    @Serializable
+    data class AniScheduleResponse(
+        val data: AniScheduleData? = null
+    )
+
+    @Serializable
+    data class AniScheduleData(
+        val episodeInfo: AniScheduleEpisodeInfo? = null
+    )
+
+    @Serializable
+    data class AniScheduleEpisodeInfo(
+        val sub: AniScheduleAudio? = null,
+        val dub: AniScheduleAudio? = null
+    )
+
+    @Serializable
+    data class AniScheduleAudio(
+        val total: Int? = null,
+        val nextRelease: String? = null
+    )
 
     @Serializable
     data class SkipTimeResponse(
@@ -173,7 +213,6 @@ object TheMovieDatabase {
         val logos: List<String>? = emptyList(),
         val posterImages: List<String>? = emptyList()
     )
-
 
     @Serializable
     data class Episodes(
