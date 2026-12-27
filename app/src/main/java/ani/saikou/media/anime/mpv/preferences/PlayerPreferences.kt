@@ -6,6 +6,10 @@ import android.os.Build
 import androidx.core.content.edit
 import ani.saikou.media.anime.mpv.Decoder
 
+enum class TrackPreference(internal val key: String) {
+    AUDIO("audio_language"), SUBTITLES("subtitle_language")
+}
+
 object MpvPreferences {
 
     private const val PREFS_NAME = "mpv_prefs"
@@ -14,6 +18,13 @@ object MpvPreferences {
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+
+    fun language(context: Context, track: TrackPreference): String =
+        prefs(context).getString(track.key, "en") ?: "en"
+
+    fun setLanguage(context: Context, track: TrackPreference, language: String) {
+        prefs(context).edit { putString(track.key, language) }
+    }
 
     fun getStoredDecoder(context: Context): Decoder? {
         val value = prefs(context).getString(KEY_HWDEC, null) ?: return null

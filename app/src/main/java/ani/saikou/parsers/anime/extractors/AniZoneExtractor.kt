@@ -50,11 +50,11 @@ class AniZoneExtractor(override val server: VideoServer) : VideoExtractor() {
 
             val subtitles = (data["subtitles"] as? JsonArray).orEmpty()
                 .filterIsInstance<JsonObject>()
-                .filter { it["language"].string() == "en" }
                 .mapNotNull { sub ->
                     val file = sub["file"].string() ?: return@mapNotNull null
                     Subtitle(
-                        language = sub["title"].string() ?: "n/a",
+                        language = sub["title"].string()?.takeIf { it.isNotBlank() }
+                            ?: sub["language"].string().orEmpty().ifBlank { "Unknown" },
                         url = file
                     )
                 }

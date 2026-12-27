@@ -140,12 +140,16 @@ class MegaPlay(override val server: VideoServer) : VideoExtractor() {
 
             val subs = (result["tracks"] as? JsonArray).orEmpty()
                 .filterIsInstance<JsonObject>()
-                .filter { it["label"].string()?.lowercase()?.contains("english") == true }
                 .mapNotNull { track ->
-                    val url = track["file"].string() ?: return@mapNotNull null
-                    val lower = url.lowercase()
+                    val kind = track["kind"].string()?.lowercase()
+                    val label = track["label"].string()?.takeIf { it.isNotBlank() }
+                        ?: track["language"].string() ?: track["srclang"].string()
+                    if (kind in setOf("thumbnails", "chapters", "metadata") ||
+                        label.equals("thumbnails", ignoreCase = true)) return@mapNotNull null
+                    val url = track["file"].string()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val lower = url.substringBefore('?').lowercase()
                     Subtitle(
-                        language = track["label"].string() ?: "English",
+                        language = label.orEmpty().ifBlank { "Unknown" },
                         url = url,
                         type = when {
                             lower.endsWith(".ass") -> SubtitleType.ASS

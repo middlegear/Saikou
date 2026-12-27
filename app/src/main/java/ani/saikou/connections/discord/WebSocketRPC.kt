@@ -67,7 +67,6 @@ class WebSocketRPC(private val context: Context) {
 
     @Volatile
     private var sentInitialPresence = false
-    private var pendingPresence: Presence? = null
 
     data class RPCConfig(
         val title: String,
@@ -80,6 +79,7 @@ class WebSocketRPC(private val context: Context) {
     )
 
     private companion object {
+        const val ICON_PATH = "icons/1091762044946092105/a_b485448e33d24a7bb35e3d63a4a4539c.gif?size=1024"
         const val MAX_RECONNECT_ATTEMPTS = 6
         const val MAX_BACKOFF_MS = 30_000L
     }
@@ -133,7 +133,7 @@ class WebSocketRPC(private val context: Context) {
         presenceUpdateJob = null
         lastSequence = null
         awaitingAck = false
-        pendingPresence = null
+        assetManager = null
     }
 
     private fun scheduleReconnect() {
@@ -252,7 +252,6 @@ class WebSocketRPC(private val context: Context) {
             reconnectJob?.cancel()
             reconnectJob = null
             resetSession()
-            assetManager = null
             setConnectionState(ConnectionState.Closed)
         }
 
@@ -389,11 +388,8 @@ class WebSocketRPC(private val context: Context) {
                         reconnectAttempts = 0
                         setConnectionState(ConnectionState.Ready)
 
-                        val pending = pendingPresence
-                        pendingPresence = null
-                        if (pending != null) {
-                            sendToGateway(3, pending)
-                        } else if (currentConfig != null && sentInitialPresence) {
+                        // Local files can report duration before IDENTIFY initializes the image proxy.
+                        if (currentConfig != null && sentInitialPresence) {
                             updatePresence(lastIsPlaying)
                         }
                     }
@@ -469,84 +465,63 @@ class WebSocketRPC(private val context: Context) {
                 return
             }
 
-            if (connectionState is ConnectionState.Connecting) {
-                // Will be sent on READY (sentInitialPresence + lastIsPlaying).
-                Log.d("RPC", "Still connecting; presence will be sent on ready")
-                return
-            }
-
-            if (!isConnected()) {
-                Log.d("RPC", "Not connected, attempting to connect...")
+            if (canAttemptConnection()) {
                 reconnectAttempts = 0
                 connect()
                 return
             }
-        }
 
-        presenceUpdateJob?.cancel()
-        pendingPresence = null
-        presenceUpdateJob = scope.launch {
-            try {
-                val presence = buildPresenceData(config, isPlaying)
-                ensureActive()
-
-                when {
-                    isReadyForPresence() && webSocket != null -> {
-                        if (!sendToGateway(3, presence)) {
-                            Log.w("RPC", "Send failed, socket is dead")
+            // READY publishes the latest config. Never queue a partially built activity.
+            if (!isReadyForPresence()) return
+            val socket = webSocket ?: return
+            val images = assetManager ?: return
+            presenceUpdateJob?.cancel()
+            presenceUpdateJob = scope.launch {
+                try {
+                    val presence = buildPresenceData(config, isPlaying, images)
+                    ifCurrent(socket) {
+                        ensureActive()
+                        if (isReadyForPresence() && !sendToGateway(3, presence)) {
                             handleConnectionLoss()
                         }
                     }
-
-                    isConnected() -> {
-                        Log.d("RPC", "Connected but not ready")
-                        pendingPresence = presence
-                    }
-
-                    else -> {
-                        Log.w(
-                            "RPC",
-                            "Invalid state for presence update: ${connectionState::class.simpleName}"
-                        )
-                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e("RPC", "Error updating presence: ${e.message}")
+                    ifCurrent(socket) { handleConnectionLoss() }
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e("RPC", "Error updating presence: ${e.message}")
-                handleConnectionLoss()
             }
         }
     }
 
-    private suspend fun buildPresenceData(config: RPCConfig, isPlaying: Boolean): Presence {
-        val largeImgUrl = config.episodeThumbnail ?: config.coverUrl
+    private suspend fun buildPresenceData(
+        config: RPCConfig, isPlaying: Boolean, images: ImageProxy
+    ): Presence {
+        if (!isPlaying) return Presence(activities = emptyList(), status = "online", afk = true)
 
-        val discordLarge = largeImgUrl?.let {
-            assetManager?.fetchDiscordUri(it, buildEpisodeString(config))
-        }
-
-        val discordSmall = assetManager?.fetchDiscordUri(
-            "https://cdn.discordapp.com/icons/1091762044946092105/a_b485448e33d24a7bb35e3d63a4a4539c.gif?size=1024",
-            "Discord app icon attachment"
-        )
+        val discordSmall = images.fetchDiscordUri("https://cdn.discordapp.com/$ICON_PATH", "Saikou")
+            ?: "mp:$ICON_PATH"
+        val discordLarge = listOfNotNull(config.episodeThumbnail, config.coverUrl)
+            .distinct().firstNotNullOfOrNull { images.fetchDiscordUri(it, config.title) }
+            ?: discordSmall
 
         val activity = Activity(
             applicationId = applicationId,
-            name = if (isPlaying) config.title else null,
+            name = config.title,
             type = 3,
-            details = if (isPlaying) buildEpisodeString(config) else null,
-            timestamps = if (isPlaying) Timestamps(
+            details = buildEpisodeString(config),
+            timestamps = Timestamps(
                 start = lastStartUnix,
                 end = lastEndUnix
-            ) else null,
-            assets = if (isPlaying) Assets(
+            ),
+            assets = Assets(
                 largeImage = discordLarge,
                 largeText = config.title,
                 largeUrl = config.shareLink?.takeIf { !it.isBlank() },
                 smallImage = discordSmall,
                 smallText = "Saikou",
-            ) else null,
+            ),
             buttons = listOf("View on AniList", "Get Saikou"),
             metadata = Metadata(
                 buttonUrls = listOf(
@@ -556,12 +531,11 @@ class WebSocketRPC(private val context: Context) {
             )
         )
 
-        return Presence(listOf(activity), status = "online", afk = !isPlaying)
+        return Presence(listOf(activity), status = "online", afk = false)
     }
 
     private fun buildEpisodeString(c: RPCConfig): String {
-        val titlePart = if (!c.episodeTitle.isNullOrBlank()) " ${c.episodeTitle}" else ""
-        return " $titlePart"
+        return c.episodeTitle?.trim()?.takeIf { it.isNotEmpty() } ?: "Episode ${c.episode}"
     }
 
     private fun sendHeartbeat() {

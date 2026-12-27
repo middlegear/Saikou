@@ -69,7 +69,6 @@ fun PlayerScreen(
     val isDialogShowing by viewModel.isDialogShowing.collectAsState()
     val attachedPlayer by viewModel.attachedPlayerView.collectAsState()
     val bufferProgress by viewModel.bufferingProgress.collectAsState()
-    val duration by viewModel.duration.collectAsState()
     val torrentStats by viewModel.torrentStats.collectAsState()
     val isMediaLoaded by viewModel.mediaLoaded.collectAsState()
 
@@ -95,7 +94,7 @@ fun PlayerScreen(
 
     val showCustomLoadingScreen = viewModel.settings.customLoadingScreen
 
-    val isPlayerReady = duration > 0L || bufferProgress >= 1f || isMediaLoaded
+    val isPlayerReady = isMediaLoaded
 
     val hasArtwork = !episodeUiState.backdropUrl.isNullOrEmpty() &&
             !episodeUiState.logo.isNullOrEmpty()

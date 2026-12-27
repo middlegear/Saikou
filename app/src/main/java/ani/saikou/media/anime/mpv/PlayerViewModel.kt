@@ -389,7 +389,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             episodeTitle = ep.title?.takeIf { it.isNotBlank() && it != "null" },
             totalEpisodes = currentMedia.anime?.totalEpisodes?.toString(),
             coverUrl = currentMedia.banner ?: currentMedia.cover,
-            shareLink = currentMedia.shareLink ?: "https://anilist.co/anime/${currentMedia.id}",
+            shareLink = currentMedia.shareLink?.takeIf { it.isNotBlank() } ?: "https://anilist.co/anime/${currentMedia.id}",
             episodeThumbnail = ep.thumb?.url ?: currentMedia.cover ?: currentMedia.banner,
         )
     }
@@ -453,7 +453,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         stateJobs += viewModelScope.launch {
             playerInstance.mediaLoaded.collect { loaded ->
                 _mediaLoaded.value = loaded
-                if (loaded) playerInstance.play()
             }
         }
 
@@ -1001,9 +1000,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         publishUi()
 
                         if (loadSucceeded) {
-                            Log.d("mpv", "[PlayerViewModel] Starting playback for episode ${ep.number}")
-                            play()
-                            discordRPC.updateEpisode(buildRPCConfig(), isCurrentlyPlaying = true)
                             playbackService?.updateMetadata(
                                 title = currentMedia.userPreferredName,
                                 subtitle = "Episode ${ep.number}",

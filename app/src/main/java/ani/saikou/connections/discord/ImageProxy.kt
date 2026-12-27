@@ -26,7 +26,7 @@ class ImageProxy(
     @Serializable
     data class ExternalAssetResponseItem(val external_asset_path: String? = null)
 
-    private val cachedImages = mutableMapOf<String, String>()
+    private val cachedImages = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     suspend fun fetchDiscordUri(imageUrl: String?, cacheKey: String): String? {
         if (imageUrl.isNullOrBlank()) return null
@@ -63,7 +63,9 @@ class ImageProxy(
                 .post(jsonBody.toRequestBody("application/json".toMediaType()))
                 .build()
 
-            client.newCall(request).await().use { response ->
+            val call = client.newCall(request)
+            call.timeout().timeout(8, java.util.concurrent.TimeUnit.SECONDS)
+            call.await().use { response ->
                 if (!response.isSuccessful) {
                     Log.w(TAG, "Discord returned ${response.code}: ${response.body?.string()}")
                     return@runCatching null
@@ -73,6 +75,7 @@ class ImageProxy(
                 json.decodeFromString<List<ExternalAssetResponseItem>>(bodyStr)
             }
         }.onFailure {
+            if (it is kotlinx.coroutines.CancellationException) throw it
             Log.e(TAG, "Failed to contact Discord: ${it.message}", it)
         }.getOrNull()
 
@@ -104,6 +107,7 @@ class ImageProxy(
 
     private suspend inline fun Call.await(): Response {
         return kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+            cont.invokeOnCancellation { cancel() }
             enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
                     cont.resumeWith(Result.failure(e))

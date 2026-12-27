@@ -26,10 +26,7 @@ internal fun downloadBook(context: Context, book: Book, position: Int, series: S
         prior?.ready == true && prior.available -> toast("Already saved in Downloads")
         prior?.state == "Paused" -> toast("Resume this book in Downloads")
         prior?.state == "Queued" -> toast("Already queued")
-        else -> {
-            Downloads.change(context, prior, listOf(item))
-            toast(context.getString(R.string.started_downloading, book.name))
-        }
+        else -> Downloads.enqueue(context, item, prior)
     }
 }
 

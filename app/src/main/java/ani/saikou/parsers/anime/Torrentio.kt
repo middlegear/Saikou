@@ -7,6 +7,7 @@ import ani.saikou.FileUrl
 import ani.saikou.client
 import ani.saikou.connections.anilist.room.debrid.DebridRepository
 import ani.saikou.currContext
+import ani.saikou.media.Media
 import ani.saikou.parsers.AnimeParser
 import ani.saikou.parsers.Episode
 import ani.saikou.parsers.ShowResponse
@@ -30,22 +31,33 @@ class Torrentio : AnimeParser() {
     override val saveName = "Torrentio"
 
     override val isDubAvailableSeparately = false
-    override val hostUrl: String = BuildConfig.SERVER_URL
+    override val hostUrl: String = "https://kenjitsu.vercel.app"
     val apiKey: String = BuildConfig.MY_CUSTOM_API_KEY
+
+    override suspend fun autoSearch(mediaObj: Media): ShowResponse {
+        // Only a saved selection from Wrong title should override the AniList ID.
+        val response = loadSavedShowResponse(mediaObj.id) ?: ShowResponse(
+            name = mediaObj.userPreferredName.ifBlank { mediaObj.nameRomaji },
+            link = mediaObj.id.toString(),
+            coverUrl = FileUrl(mediaObj.cover ?: mediaObj.banner.orEmpty())
+        )
+        setUserText("Selected : ${response.name}")
+        return response
+    }
 
     override suspend fun search(query: String): List<ShowResponse> {
         return tryWithSuspend(post = false, snackbar = true) {
             if (query.isBlank()) return@tryWithSuspend emptyList()
 
             val res = client.get(
-                "$hostUrl/api/anilist/anime/search?q=$query", headers = mapOf("x-api-key" to apiKey)
+                "$hostUrl/api/anilist/anime/search?q=${android.net.Uri.encode(query)}", headers = mapOf("x-api-key" to apiKey)
             ).parsed<SearchApiResponse>()
 
             res.data.map {
                 ShowResponse(
                     name = it.title.english ?: it.title.romaji ?: it.title.native ?: "",
                     link = it.id.toString(),
-                    coverUrl = FileUrl(it.image ?: it.bannerImage as String),
+                    coverUrl = FileUrl(it.image ?: it.bannerImage.orEmpty()),
                 )
             }
         } ?: emptyList()
@@ -57,10 +69,10 @@ class Torrentio : AnimeParser() {
         return tryWithSuspend(post = false, snackbar = true) {
             if (animeLink.isBlank()) return@tryWithSuspend emptyList()
 
-            val kitsuUrl = "$hostUrl/api/anilist/anime/$animeLink/episodes"
+            val episodesUrl = "$hostUrl/api/anilist/anime/$animeLink/episodes"
 
             val episodes = client.get(
-                kitsuUrl,
+                episodesUrl,
                 headers = mapOf("x-api-key" to apiKey), timeout = 20L
             ).parsed<EpisodesResponse>()
 

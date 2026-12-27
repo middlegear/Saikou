@@ -120,13 +120,15 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 val stream = item.stream ?: resolve(item)
                 if (item !in Downloads.items.value) return
                 suspend fun prepare(candidate: Stream): Stream {
-                    if (candidate.video.url.startsWith("magnet:", true)) {
-                        return prepareTorrent(applicationContext, item, candidate)
+                    val downloader = HlsDownload(item, staging, segmentLimit, slots)
+                    val prepared = when {
+                        candidate.video.url.startsWith("magnet:", true) ->
+                            prepareTorrent(applicationContext, item, candidate)
+                        candidate.hls || candidate.video.url.contains(".m3u8", true) ->
+                            downloader.prepare(candidate)
+                        else -> prepareDirect(item, candidate) ?: downloader.prepare(candidate)
                     }
-                    if (!candidate.hls && !candidate.video.url.contains(".m3u8", true)) {
-                        prepareDirect(item, candidate)?.let { return it }
-                    }
-                    return HlsDownload(item, staging, segmentLimit, slots).prepare(candidate)
+                    return downloader.prepareSubtitles(prepared)
                 }
                 val local = try {
                     prepare(stream)
@@ -142,7 +144,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 // Keep the native container and all embedded tracks without a second full-size copy.
                 val input = java.io.File(local.video.url)
                 val native = if ((item.torrentio || stream.video.url.startsWith("magnet:", true)) &&
-                    local.audio.isEmpty() && local.subtitle == null && input.parentFile == staging) {
+                    local.audio.isEmpty() && local.tracks.isEmpty() && input.parentFile == staging) {
                     input.containerExtension()
                 } else null
                 if (native != null) {
@@ -155,7 +157,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             }
             currentCoroutineContext().ensureActive()
             if (item !in Downloads.items.value) return
-            val enriched = if (item.needsSynopsis) {
+            val enriched = if (item.needsEpisodeMetadata) {
                 val details = metadataLock.withLock {
                     metadata.getOrPut(item.mediaId) {
                         ani.saikou.others.TheMovieDatabase.getEpisodeDetails(item.mediaId).orEmpty()
@@ -271,9 +273,18 @@ internal fun arguments(stream: Stream, output: String, certificates: String, sta
     }
     input(stream.video)
     stream.audio.forEach { input(it) }
-    stream.subtitle?.let { input(it) }
-    addAll(listOf("-map", "0:V:0", "-map", "0:a?", "-map", "0:s?"))
+    val tracks = stream.tracks
+    tracks.forEach { input(it.input) }
+    addAll(listOf("-map", "0:V:0", "-map", "0:a?"))
     stream.audio.indices.forEach { addAll(listOf("-map", "${it + 1}:a:0")) }
-    stream.subtitle?.let { addAll(listOf("-map", "${stream.audio.size + 1}:s:0")) }
+    // Map external subtitles first so embedded tracks cannot shift their metadata indices.
+    tracks.forEachIndexed { index, track ->
+        addAll(listOf("-map", "${stream.audio.size + 1 + index}:s:0"))
+        if (track.label.isNotBlank()) {
+            addAll(listOf("-metadata:s:s:$index", "title=${track.label}"))
+        }
+        addAll(listOf("-disposition:s:$index", if (track.isDefault) "default" else "0"))
+    }
+    addAll(listOf("-map", "0:s?", "-map", "0:t?"))
     addAll(listOf("-c", "copy", "-f", "matroska", output))
 }.toTypedArray()

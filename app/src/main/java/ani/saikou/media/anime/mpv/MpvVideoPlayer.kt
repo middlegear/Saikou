@@ -9,6 +9,7 @@ import android.util.Log
 import android.view.SurfaceHolder
 import ani.saikou.R
 import ani.saikou.media.anime.mpv.preferences.MpvPreferences
+import ani.saikou.media.anime.mpv.preferences.TrackPreference
 import `is`.xyz.mpv.BaseMPVView
 import `is`.xyz.mpv.MPV
 import `is`.xyz.mpv.MPVNode
@@ -117,6 +118,9 @@ class MpvVideoPlayer(
         get() = isShutdown.get()
 
     private var isFileLoaded = false
+    @Volatile private var preparingPlayback = false
+    @Volatile private var playWhenReady = false
+    private val startupTimeout = Runnable { finishStartup() }
     private var initialBufferingDone = false
     private var pendingMediaState: PendingMediaState? = null
     private var currentMediaState: PendingMediaState? = null
@@ -143,6 +147,12 @@ class MpvVideoPlayer(
         fontsDir.mkdirs()
 
         val assetFonts = context.assets.list("fonts") ?: emptyArray()
+        // Retire bundled fonts copied by earlier versions from mpv's private cache.
+        if (assetFonts.isNotEmpty()) {
+            fontsDir.listFiles()?.forEach { file ->
+                if (file.isFile && file.extension == "ttf" && file.name !in assetFonts) file.delete()
+            }
+        }
         for (filename in assetFonts) {
             val outFile = File(fontsDir, filename)
             if (!outFile.exists() || outFile.length() == 0L) {
@@ -156,6 +166,30 @@ class MpvVideoPlayer(
 
         return fontsDir.absolutePath
     }
+
+    private fun configureSubtitleFonts(configDir: String, fontsDir: String) {
+        // libass needs a font provider to find glyphs missing from the selected face.
+        val config = File(configDir, "fonts.conf")
+        val cache = File(context.cacheDir, "fontconfig")
+        val xml = """
+            <fontconfig>
+                <dir>${android.text.TextUtils.htmlEncode(fontsDir)}</dir>
+                <dir>/system/fonts</dir>
+                <dir>/product/fonts</dir>
+                <cachedir>${android.text.TextUtils.htmlEncode(cache.absolutePath)}</cachedir>
+            </fontconfig>
+        """.trimIndent()
+        try {
+            cache.mkdirs()
+            if (!config.exists() || config.readText() != xml) config.writeText(xml)
+            android.system.Os.setenv("FONTCONFIG_FILE", config.absolutePath, true)
+        } catch (e: java.io.IOException) {
+            Log.w(TAG, "Could not write subtitle font configuration", e)
+        } catch (e: android.system.ErrnoException) {
+            Log.w(TAG, "Could not configure subtitle font fallback", e)
+        }
+    }
+
     private fun copyCaBundle(): String? {
         return try {
             val out = File(context.filesDir, "mpv_config/cacert.pem")
@@ -187,6 +221,8 @@ class MpvVideoPlayer(
         val cacheDirPath = context.cacheDir.absolutePath
         File(configDir).mkdirs()
 
+        val fontsDir = copyFontsForMpv()
+        configureSubtitleFonts(configDir, fontsDir)
         mpv = MPV(context) { mpv ->
             copyCaBundle()?.let { path ->
                 mpv.setOptionString("tls-ca-file", path)
@@ -202,6 +238,8 @@ class MpvVideoPlayer(
             mpv.setOptionString("msg-level", "all=v")
             mpv.setOptionString("ytdl", "no")
 
+            mpv.setOptionString("alang", mpvLanguages(audioOrder))
+            mpv.setOptionString("slang", mpvLanguages(subtitleOrder))
             mpv.setOptionString("audio-channels", "auto-safe")
             mpv.setOptionString("ad-lavc-downmix", "no")
             mpv.setOptionString("audio-buffer", "0.5")
@@ -236,9 +274,9 @@ class MpvVideoPlayer(
             mpv.setOptionString("volume", "100")
             mpv.setOptionString("speed", "1.0")
 
-            val fontsDir = copyFontsForMpv()
             mpv.setOptionString("sub-fonts-dir", fontsDir)
-            mpv.setOptionString("sub-font-provider", "none")
+            mpv.setOptionString("sub-font-provider", "auto")
+            mpv.setOptionString("embeddedfonts", "yes")
             mpv.setOptionString("sub-font", "Noto Sans")
             mpv.setOptionString("sub-visibility", "yes")
 //            mpv.setOptionString("sub-ass-override", "scale")
@@ -306,6 +344,9 @@ class MpvVideoPlayer(
                         handleFileLoaded()
                         return
                     }
+                    MPV.mpvEvent.MPV_EVENT_PLAYBACK_RESTART -> {
+                        if (preparingPlayback) post { finishStartup() }
+                    }
                     MPV.mpvEvent.MPV_EVENT_END_FILE -> {
                         handleEndFile()
                         return
@@ -327,7 +368,6 @@ class MpvVideoPlayer(
         initialBufferingDone = false
         _bufferingProgress.value = 0f
 
-        _mediaLoaded.value = true
         _playbackState.value = PlaybackState.BUFFERING
 
         val currentPlayer = player ?: return
@@ -338,7 +378,7 @@ class MpvVideoPlayer(
                 currentPlayer.setPropertyString("http-header-fields", headerStr)
             }
             val cmd = mutableListOf("audio-add", audio.url, "auto")
-            if (!audio.label.isNullOrBlank()) cmd.add(audio.label)
+            if (!audio.label.isNullOrBlank() || !audio.language.isNullOrBlank()) cmd.add(audio.label.orEmpty())
             if (!audio.language.isNullOrBlank()) cmd.add(audio.language)
             currentPlayer.command(*cmd.toTypedArray())
         }
@@ -349,8 +389,10 @@ class MpvVideoPlayer(
                 currentPlayer.setPropertyString("http-header-fields", headerStr)
             }
             val cmd = mutableListOf("sub-add", sub.url, "auto")
-            if (!sub.label.isNullOrBlank()) cmd.add(sub.label)
-            if (!sub.language.isNullOrBlank()) cmd.add(sub.language)
+            if (!sub.language.isNullOrBlank()) {
+                cmd.add(sub.label ?: sub.language)
+                cmd.add(TrackParser.language(sub.language)?.code ?: sub.language)
+            } else if (!sub.label.isNullOrBlank()) cmd.add(sub.label)
             currentPlayer.command(*cmd.toTypedArray())
         }
         refreshTracks()
@@ -361,9 +403,25 @@ class MpvVideoPlayer(
         }
 
         pendingMediaState = null
+        // Some outputs do not report PLAYBACK_RESTART while paused.
+        if (preparingPlayback) postDelayed(startupTimeout, 5000L)
         updateBufferingProgress()
         refreshPlayerState()
         detectAndUpdateAudioChannel()
+    }
+
+    private fun finishStartup() {
+        if (!preparingPlayback || !isFileLoaded || pendingMediaState != null || isShutdown.get()) return
+        removeCallbacks(startupTimeout)
+        preparingPlayback = false
+        _mediaLoaded.value = true
+        if (playWhenReady && surfaceReady) play()
+        refreshPlayerState()
+    }
+
+    private fun cancelStartup() {
+        preparingPlayback = false
+        removeCallbacks(startupTimeout)
     }
 
     private fun handleEndFile() {
@@ -372,6 +430,7 @@ class MpvVideoPlayer(
             Log.d(TAG, "Ignoring END_FILE because new media load is pending")
             return
         }
+        cancelStartup()
         if (wasBackgrounded) {
             Log.d(TAG, "Ignoring END_FILE while recovering from background")
             return
@@ -383,6 +442,7 @@ class MpvVideoPlayer(
     }
 
     private fun handleShutdown() {
+        cancelStartup()
         Log.d(TAG, "EVENT_SHUTDOWN")
         _playbackState.value = PlaybackState.IDLE
         _isPlaying.value = false
@@ -591,7 +651,7 @@ class MpvVideoPlayer(
             filename == null || !isFileLoaded -> {
                 if (pendingMediaState != null) PlaybackState.BUFFERING else PlaybackState.IDLE
             }
-            !initialBufferingDone -> PlaybackState.BUFFERING
+            preparingPlayback || !initialBufferingDone -> PlaybackState.BUFFERING
             seeking || pausedForCache -> PlaybackState.BUFFERING
             isPaused -> PlaybackState.PAUSED
             isCoreIdle -> PlaybackState.BUFFERING
@@ -601,18 +661,35 @@ class MpvVideoPlayer(
         _isPlaying.value = isActuallyPlaying
     }
 
-    private var hasAutoSelectedAudio = false
+    @Volatile private var audioSelectedManually = false
 
-    private fun matchesLanguage(rawLang: String?, vararg codes: String): Boolean {
-        val lang = rawLang?.trim()?.lowercase() ?: return false
-        return codes.any { code ->
-            lang == code || lang.startsWith("$code-") || lang.startsWith("${code}_")
-        } || (codes.any { it.startsWith("en") } && lang.contains("english")) ||
-                (codes.any { it.startsWith("ja") || it.startsWith("jp") } &&
-                        (lang.contains("japanese") || lang.contains("jap")))
+    private val signsOnly = Regex("""\b(signs?|songs?|forced)\b""", RegexOption.IGNORE_CASE)
+    @Volatile private var subtitleSelectedManually = false
+    private var audioLanguage = MpvPreferences.language(context, TrackPreference.AUDIO)
+    private var subtitleLanguage = MpvPreferences.language(context, TrackPreference.SUBTITLES)
+    private val audioOrder get() = listOf(audioLanguage, "en", "ja").distinct()
+    private val subtitleOrder get() = listOf(subtitleLanguage, "en").distinct()
+
+    private val languageCode = Regex("[a-z]{2,3}")
+
+    private fun mpvLanguages(order: List<String>) =
+        order.filter { it != "off" && languageCode.matches(it) }.joinToString(",")
+
+    private fun trackLanguage(language: String?, title: String): String {
+        TrackParser.language(language)?.let { return it.code }
+        val code = language?.trim()?.lowercase()?.substringBefore('-')?.substringBefore('_')
+        if (code != null && code !in setOf("und", "mul", "zxx", "off") && languageCode.matches(code)) return code
+        // Keep untagged choices by label. Numeric track IDs can change between episodes.
+        return TrackParser.language(title)?.code ?: "label:" + title.trim().lowercase()
+    }
+
+    private fun languageRank(order: List<String>, language: String?, title: String): Int {
+        val code = trackLanguage(language, title)
+        return order.indexOf(code).takeIf { it >= 0 } ?: order.size
     }
 
     private fun refreshTracks() {
+        if (!isFileLoaded || isShutdown.get()) return
         val mpv = player ?: return
         val trackListNode = mpv.getPropertyNode("track-list") ?: return
         val (audio, subtitle, parsedVideo) = TrackParser.parseTrackList(trackListNode)
@@ -629,21 +706,15 @@ class MpvVideoPlayer(
         _subtitleTracks.value = subtitle
         _videoTracks.value = video
 
-        if (audio.isNotEmpty()) {
+        if (audio.isNotEmpty() && (audioSelectedManually || audioLanguage != "off")) {
             val aidStr = mpv.getPropertyString("aid") ?: "no"
             val currentAid = aidStr.toIntOrNull() ?: 0
 
-            if (!hasAutoSelectedAudio) {
-                val englishTrack = audio.firstOrNull { matchesLanguage(it.language, "en", "eng") }
-                val japaneseTrack = audio.firstOrNull { matchesLanguage(it.language, "ja", "jp", "jpn") }
-                val selected = englishTrack
-                    ?: japaneseTrack
-                    ?: audio.firstOrNull { it.isDefault }
-                    ?: audio.first()
-
-                if (englishTrack != null) {
-                    hasAutoSelectedAudio = true
-                }
+            if (!audioSelectedManually) {
+                val order = audioOrder
+                val selected = audio.minWith(compareBy<AudioTrack> {
+                    languageRank(order, it.language, it.name)
+                }.thenByDescending { it.isDefault })
 
                 if (selected.id != currentAid && selected.id > 0) {
                     mpv.setPropertyInt("aid", selected.id)
@@ -656,12 +727,21 @@ class MpvVideoPlayer(
             _currentAudioTrack.value = defaultAudioTrack
         }
 
-        if (subtitle.isNotEmpty()) {
-            val sidStr = mpv.getPropertyString("sid") ?: "no"
-            val currentSid = sidStr.toIntOrNull() ?: -1
-            _currentSubtitleTrack.value = subtitle.firstOrNull { it.id == currentSid } ?: defaultSubtitleTrack
+        val activeSid = mpv.getPropertyString("sid")?.toIntOrNull() ?: -1
+        if (subtitleSelectedManually || subtitle.isEmpty()) {
+            _currentSubtitleTrack.value = subtitle.firstOrNull { it.id == activeSid } ?: defaultSubtitleTrack
         } else {
-            _currentSubtitleTrack.value = defaultSubtitleTrack
+            val order = subtitleOrder
+            val selected = if (subtitleLanguage == "off") defaultSubtitleTrack else subtitle.minWith(
+                compareBy<SubtitleTrack> { languageRank(order, it.language, it.name) }
+                    .thenBy { it.isForced || signsOnly.containsMatchIn(it.name) }
+                    .thenByDescending { it.isDefault }
+            )
+            if (selected.id != activeSid) {
+                if (selected.id == -1) mpv.setPropertyString("sid", "no")
+                else mpv.setPropertyInt("sid", selected.id)
+            }
+            _currentSubtitleTrack.value = selected
         }
 
         if (video.isNotEmpty()) {
@@ -713,6 +793,7 @@ class MpvVideoPlayer(
 
 
     private fun releaseInternal() {
+        cancelStartup()
         mpv?.close()
         mpv = null
     }
@@ -752,11 +833,14 @@ class MpvVideoPlayer(
     }
 
     fun play() {
+        playWhenReady = true
+        if (preparingPlayback) return
         if (!isInitialized || isShutdown.get()) return
         player?.command("set", "pause", "no")
     }
 
     fun pause(showPausedScreen: Boolean = false) {
+        playWhenReady = false
         if (!isInitialized || isShutdown.get()) return
         if (showPausedScreen) _showPausedScreen.value = true
         player?.command("set", "pause", "yes")
@@ -770,6 +854,7 @@ class MpvVideoPlayer(
     }
 
     fun stop() {
+        cancelStartup()
         Log.d(TAG, "stop() called")
 
         if (!isInitialized || isShutdown.get()) {
@@ -792,7 +877,6 @@ class MpvVideoPlayer(
         _chapters.value = emptyList()
         _currentChapter.value = null
         player?.command("stop")
-        player?.command("set", "pause", "no")
     }
 
     fun loadMedia(
@@ -805,6 +889,8 @@ class MpvVideoPlayer(
     ): Boolean {
         val mediaState = PendingMediaState(videoUrl, headers, startPositionMs, audioTracks, subtitles, perFileOptions)
 
+        cancelStartup()
+        playWhenReady = true
         currentMediaState = mediaState
         pendingMediaState = mediaState
         wasBackgrounded = false
@@ -838,6 +924,9 @@ class MpvVideoPlayer(
 
         _mediaLoaded.value = false
         isFileLoaded = false
+        removeCallbacks(refreshTracksRunnable)
+        audioSelectedManually = false
+        subtitleSelectedManually = false
         initialBufferingDone = false
         editionMode = false
         _bufferingProgress.value = 0f
@@ -869,6 +958,16 @@ class MpvVideoPlayer(
             return false
         }
 
+        // Keep both clocks stopped while libass initializes and external tracks are added.
+        preparingPlayback = true
+        mpv.command("set", "pause", "yes")
+        // Track IDs are local to each file and may change between episodes.
+        audioLanguage = MpvPreferences.language(context, TrackPreference.AUDIO)
+        subtitleLanguage = MpvPreferences.language(context, TrackPreference.SUBTITLES)
+        mpv.setPropertyString("alang", mpvLanguages(audioOrder))
+        mpv.setPropertyString("slang", mpvLanguages(subtitleOrder))
+        mpv.setPropertyString("aid", if (audioLanguage == "off") "no" else "auto")
+        mpv.setPropertyString("sid", if (subtitleLanguage == "off") "no" else "auto")
         val options = mediaState.perFileOptions
         if (options.isNullOrBlank()) {
             mpv.command("loadfile", mediaState.videoUrl, "replace")
@@ -881,6 +980,12 @@ class MpvVideoPlayer(
     fun selectAudioTrack(trackId: Int) {
         if (!isInitialized || isShutdown.get()) return
         val mpv = player ?: return
+        val preference = if (trackId == -1) "off" else {
+            val track = _audioTracks.value.find { it.id == trackId } ?: return
+            trackLanguage(track.language, track.name)
+        }
+        audioSelectedManually = true
+        MpvPreferences.setLanguage(context, TrackPreference.AUDIO, preference)
         if (trackId == -1) mpv.setPropertyString("aid", "no")
         else mpv.setPropertyInt("aid", trackId)
     }
@@ -897,7 +1002,7 @@ class MpvVideoPlayer(
                 mpv.setPropertyString("http-header-fields", headerStr)
             }
             val cmd = mutableListOf("audio-add", audio.url, "select")
-            if (!audio.label.isNullOrBlank()) cmd.add(audio.label)
+            if (!audio.label.isNullOrBlank() || !audio.language.isNullOrBlank()) cmd.add(audio.label.orEmpty())
             if (!audio.language.isNullOrBlank()) cmd.add(audio.language)
             mpv.command(*cmd.toTypedArray())
         }
@@ -907,6 +1012,12 @@ class MpvVideoPlayer(
     fun selectSubtitleTrack(trackId: Int) {
         if (!isInitialized || isShutdown.get()) return
         val mpv = player ?: return
+        val preference = if (trackId == -1) "off" else {
+            val track = _subtitleTracks.value.find { it.id == trackId } ?: return
+            trackLanguage(track.language, track.name)
+        }
+        subtitleSelectedManually = true
+        MpvPreferences.setLanguage(context, TrackPreference.SUBTITLES, preference)
         if (trackId == -1) mpv.setPropertyString("sid", "no")
         else mpv.setPropertyInt("sid", trackId)
     }
@@ -920,8 +1031,10 @@ class MpvVideoPlayer(
                 mpv.setPropertyString("http-header-fields", headerStr)
             }
             val cmd = mutableListOf("sub-add", sub.url, "select")
-            if (!sub.label.isNullOrBlank()) cmd.add(sub.label)
-            if (!sub.language.isNullOrBlank()) cmd.add(sub.language)
+            if (!sub.language.isNullOrBlank()) {
+                cmd.add(sub.label ?: sub.language)
+                cmd.add(TrackParser.language(sub.language)?.code ?: sub.language)
+            } else if (!sub.label.isNullOrBlank()) cmd.add(sub.label)
             mpv.command(*cmd.toTypedArray())
         }
     }

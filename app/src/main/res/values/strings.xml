@@ -491,7 +491,7 @@
     <string name="no_update_found">No Update Found</string>
     <string name="downloading_update">Downloading Update %1$s</string>
     <string name="permission_required">Please give permission to access Files &amp; Folders from Settings, &amp; Try again.</string>
-    <string name="started_downloading">Started Downloading\n%1$s</string>
+    <string name="starting_download">Starting download…</string>
     <string name="error_getting_image_data">Error getting Image Data</string>
     <string name="loading_image_failed">Loading Image Failed</string>
     <string name="copied_device_info">Copied device info</string>

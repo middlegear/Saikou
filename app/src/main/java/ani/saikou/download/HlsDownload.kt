@@ -91,13 +91,31 @@ internal class HlsDownload(
         }
     }
 
+    suspend fun prepareSubtitles(stream: Stream): Stream {
+        if (stream.tracks.isEmpty()) return stream
+        directory.mkdirs()
+        val tracks = stream.tracks.mapIndexed { index, track ->
+            val input = track.input
+            if (File(input.url).parentFile == directory) return@mapIndexed track
+            val url = input.url.toHttpUrl()
+            val ext = url.pathSegments.last().substringAfterLast('.').lowercase()
+            if (ext == "m3u8") return@mapIndexed track
+            val suffix = ext.takeIf { it in setOf("vtt", "ass", "ssa", "srt") } ?: "media"
+            val file = File(directory, "subtitle$index.$suffix")
+            slots.withPermit { downloadPart(Part(url, file), input.headers) }
+            track.copy(input = Input(file.absolutePath, emptyMap()))
+        }
+        return stream.copy(subtitles = tracks)
+    }
+
     suspend fun prepare(stream: Stream): Stream {
         directory.mkdirs()
         val headers = stream.video.headers
         val groups = mutableListOf<List<Part>>()
         val playlists = mutableListOf<File>()
         val contents = mutableListOf<String>()
-        suspend fun playlist(url: HttpUrl, depth: Int) {
+        val subtitlePlaylists = mutableListOf<DownloadSubtitle>()
+        suspend fun playlist(url: HttpUrl, depth: Int, subtitle: DownloadSubtitle? = null) {
             require(depth <= 3)
             val (base, lines) = request(url, headers).use { response ->
                 response.request.url to response.body.string().lineSequence()
@@ -116,6 +134,14 @@ internal class HlsDownload(
                             playlist(requireNotNull(base.resolve(uri.find(it)!!.groupValues[1])), depth + 1)
                         }
                 }
+                val subtitleGroup = Regex("""SUBTITLES="([^"]+)"""").find(lines[variant])?.groupValues?.get(1)
+                if (subtitleGroup != null) {
+                    for (track in hlsSubtitles(lines, subtitleGroup, base, headers)) {
+                        if (stream.tracks.none { it.input.url == track.input.url }) {
+                            playlist(track.input.url.toHttpUrl(), depth + 1, track)
+                        }
+                    }
+                }
                 return
             }
 
@@ -132,7 +158,7 @@ internal class HlsDownload(
             val output = buildString {
                 for (line in lines) {
                     when {
-                        !line.startsWith("#") -> appendLine(local(line, if (fragmented) "m4s" else "ts"))
+                        !line.startsWith("#") -> appendLine(local(line, if (fragmented) "m4s" else if (subtitle != null) "vtt" else "ts"))
                         line.startsWith("#EXT-X-KEY:") || line.startsWith("#EXT-X-MAP:") -> {
                             val suffix = if (line.startsWith("#EXT-X-KEY:")) "key" else "mp4"
                             val safe = uri.replace(line) { "URI=\"${local(it.groupValues[1], suffix)}\"" }
@@ -150,6 +176,7 @@ internal class HlsDownload(
             contents.add(output)
             groups.add(parts)
             playlists.add(index)
+            if (subtitle != null) subtitlePlaylists.add(subtitle.copy(input = Input(index.absolutePath, emptyMap())))
         }
         playlist(stream.video.url.toHttpUrl(), 0)
         val parts = interleaveTracks(groups)
@@ -174,18 +201,23 @@ internal class HlsDownload(
             }
         }
         if (item !in Downloads.items.value || completed.get() != parts.size) throw IOException("Stopped")
-        val subtitle = stream.subtitle?.let { sub ->
-            val file = File(directory, "sub.vtt")
-            try {
-                request(sub.url.toHttpUrl(), sub.headers).use { response ->
-                    file.outputStream().use { response.body.byteStream().copyTo(it) }
-                }
-                Input(file.absolutePath, emptyMap())
-            } catch (_: IOException) { null }
-        }
         val tracks = playlists.map { Input(it.absolutePath, emptyMap()) }
-        return Stream(tracks.first(), tracks.drop(1) + stream.audio, subtitle)
+        val audio = tracks.drop(1).filterNot { input -> subtitlePlaylists.any { it.input == input } }
+        return Stream(tracks.first(), audio + stream.audio, subtitles = stream.tracks + subtitlePlaylists)
     }
+}
+
+internal fun hlsSubtitles(
+    lines: List<String>, group: String, base: HttpUrl, headers: Map<String, String>
+): List<DownloadSubtitle> {
+    val attribute = Regex("""([A-Z0-9-]+)=("[^"]*"|[^,]*)""")
+    return lines.filter { it.startsWith("#EXT-X-MEDIA:") }.mapNotNull { line ->
+        val attrs = attribute.findAll(line).associate { it.groupValues[1] to it.groupValues[2].trim('"') }
+        if (attrs["TYPE"] != "SUBTITLES" || attrs["GROUP-ID"] != group) return@mapNotNull null
+        val url = attrs["URI"]?.let { base.resolve(it) } ?: return@mapNotNull null
+        DownloadSubtitle(Input(url.toString(), headers), attrs["NAME"] ?: attrs["LANGUAGE"].orEmpty(),
+            attrs["DEFAULT"] == "YES")
+    }.distinctBy { it.input.url }
 }
 
 // Only the request order changes. The playlists retain their original order.

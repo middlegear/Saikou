@@ -162,11 +162,14 @@ class KickAssAnimeExtractor(override val server: VideoServer) : VideoExtractor()
 
 
             val subtitles = subtitleList
-                .filter { (_, subName, lang) -> lang.startsWith("en", ignoreCase = true) || subName.contains("english", ignoreCase = true) }
                 .map { (url, subName, lang) ->
                     val path = url.lowercase().substringBefore('?')
                     Subtitle(
-                        language = "$subName ($lang)",
+                        language = when {
+                            subName.isBlank() -> lang.ifBlank { "Unknown" }
+                            lang.isBlank() || subName.equals(lang, true) -> subName
+                            else -> "$subName ($lang)"
+                        },
                         url = url,
                         type = when {
                             path.endsWith(".ass") -> SubtitleType.ASS

@@ -154,7 +154,7 @@ class DownloadsActivity : AppCompatActivity() {
                 val id = showId
                 val show = saved[manga to id].orEmpty().sortedBy { it.number.toDoubleOrNull() }
                 LaunchedEffect(id, manga, resumeCount) {
-                    if (show.any { it.needsSynopsis } && ani.saikou.isOnline(context)) {
+                    if (show.any { it.needsEpisodeMetadata } && ani.saikou.isOnline(context)) {
                         withContext(Dispatchers.IO) {
                             val details = ani.saikou.others.TheMovieDatabase.getEpisodeDetails(id)
                             if (!details.isNullOrEmpty()) Downloads.updateMetadata(context, id, details)
@@ -208,13 +208,15 @@ class DownloadsActivity : AppCompatActivity() {
             .associateTo(linkedMapOf()) {
                 val local = LocalExtractor(it.file.absolutePath)
                 it.number to Episode(it.number, title = it.episodeTitle, desc = it.description, selectedExtractor = local.server.name,
+                    thumb = ani.saikou.FileUrl[it.remoteThumbnail?.url],
                     seasonNumber = it.seasonNumber, seasonEpisodeNumber = it.seasonEpisodeNumber,
                     extractors = mutableListOf(local), allStreams = true)
             }
         if (item.number !in episodes) return
         MediaBridge.setMedia(Media(id = item.mediaId, name = item.title, nameRomaji = item.title,
-            userPreferredName = item.title, banner = null, isAdult = item.adult,
-            anime = Anime(selectedEpisode = item.number, episodes = episodes)))
+            userPreferredName = item.title, cover = item.cover, banner = item.banner, isAdult = item.adult,
+            shareLink = item.shareLink,
+            anime = Anime(selectedEpisode = item.number, episodes = episodes, totalEpisodes = item.totalEpisodes)))
         startActivity(Intent(this, PlayerActivity::class.java))
     }
 }

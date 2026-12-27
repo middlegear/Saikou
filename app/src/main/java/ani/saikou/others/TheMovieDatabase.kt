@@ -21,7 +21,7 @@ object TheMovieDatabase {
 
     private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    val hostUrl: String = BuildConfig.SERVER_URL
+    val hostUrl: String = "https://kenjitsu.vercel.app"
     val apiKey: String = BuildConfig.MY_CUSTOM_API_KEY
 
     private val authHeaders get() = mapOf("x-api-key" to apiKey)

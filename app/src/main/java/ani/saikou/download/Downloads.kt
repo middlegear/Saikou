@@ -3,6 +3,8 @@ package ani.saikou.download
 import android.app.Activity
 import android.content.Context
 import androidx.work.*
+import ani.saikou.R
+import ani.saikou.toast
 import ani.saikou.media.Media
 import ani.saikou.media.anime.Episode
 import ani.saikou.parsers.*
@@ -21,20 +23,34 @@ import java.util.UUID
 internal data class Input(val url: String, val headers: Map<String, String>)
 
 @Serializable
-internal data class Stream(val video: Input, val audio: List<Input>, val subtitle: Input?, val hls: Boolean = false)
+internal data class DownloadSubtitle(
+    val input: Input,
+    val label: String = "",
+    val isDefault: Boolean = false
+)
 
-internal fun VideoExtractor.stream(video: Video): Stream {
-    val sub = subtitles.firstOrNull { it.isDefault }
-        ?: subtitles.firstOrNull { it.language.startsWith("en", true) }
-        ?: subtitles.firstOrNull()
-    return Stream(
-        Input(video.file.url, video.file.headers),
-        audioTracks.map { Input(it.url, it.headers ?: video.file.headers) },
-        sub?.let { Input(it.file.url, video.file.headers.filterKeys { key -> key.equals("Referer", true) } +
-            it.file.headers + it.headers.orEmpty()) },
-        video.format == VideoType.M3U8
-    )
+@Serializable
+internal data class Stream(
+    val video: Input,
+    val audio: List<Input>,
+    // Older queued downloads stored a single external track here.
+    private val subtitle: Input? = null,
+    val hls: Boolean = false,
+    val subtitles: List<DownloadSubtitle> = emptyList()
+) {
+    val tracks get() = subtitles.ifEmpty { listOfNotNull(subtitle?.let { DownloadSubtitle(it) }) }
 }
+
+internal fun VideoExtractor.stream(video: Video): Stream = Stream(
+    video = Input(video.file.url, video.file.headers),
+    audio = audioTracks.map { Input(it.url, it.headers ?: video.file.headers) },
+    hls = video.format == VideoType.M3U8,
+    subtitles = subtitles.map { sub ->
+        val headers = video.file.headers.filterKeys { it.equals("Referer", true) } +
+            sub.file.headers + sub.headers.orEmpty()
+        DownloadSubtitle(Input(sub.file.url, headers), sub.language, sub.isDefault)
+    }
+)
 
 @Serializable
 internal data class Download(
@@ -60,7 +76,10 @@ internal data class Download(
     val pageCount: Int = 0,
     val bytes: Long = 0,
     val extension: String = "mkv",
-    val torrentio: Boolean = false
+    val torrentio: Boolean = false,
+    val banner: String? = null,
+    val shareLink: String? = null,
+    val totalEpisodes: Int? = null
 ) {
     val novel get() = extension == "epub"
     val tab get() = when {
@@ -84,6 +103,15 @@ private fun String?.metadataText(): String? =
 
 internal val Download.needsSynopsis: Boolean
     get() = !manga && !novel && description.metadataText() == null
+
+// Discord can resolve remote artwork, but cannot access the local still or request headers.
+internal val Download.remoteThumbnail: Input?
+    get() = thumbnail?.takeIf {
+        it.url.startsWith("https://") || it.url.startsWith("http://")
+    }?.copy(headers = emptyMap())
+
+internal val Download.needsEpisodeMetadata: Boolean
+    get() = !manga && !novel && (needsSynopsis || remoteThumbnail == null)
 
 internal fun Download.withEpisodeDetails(details: Map<String, Episode>): Download {
     if (manga || details.isEmpty()) return this
@@ -184,7 +212,7 @@ internal object Downloads {
             check((item.manga || output.length() > 0) && output.renameTo(enriched.file))
         }
         change(context, item, listOf(enriched.copy(
-            state = "Saved", stream = null, link = null, extra = null, thumbnail = null,
+            state = "Saved", stream = null, link = null, extra = null, thumbnail = enriched.remoteThumbnail,
             pageCount = if (item.manga) item.file.list()?.size ?: 0 else 0,
             bytes = if (item.manga) item.file.listFiles()?.sumOf { it.length() } ?: 0 else enriched.file.length()
         )))
@@ -194,8 +222,10 @@ internal object Downloads {
     fun updateMetadata(context: Context, mediaId: Int, details: Map<String, Episode>) {
         val editor = context.getSharedPreferences("episodes", Context.MODE_PRIVATE).edit()
         val updated = items.value.map { item ->
-            if (item.mediaId != mediaId || !item.needsSynopsis || !item.ready) return@map item
-            val enriched = item.withEpisodeDetails(details).copy(thumbnail = null)
+            if (item.mediaId != mediaId || !item.needsEpisodeMetadata || !item.ready) return@map item
+            val updatedItem = item.withEpisodeDetails(details)
+            val enriched = (if (item.needsSynopsis) updatedItem else item)
+                .copy(thumbnail = updatedItem.remoteThumbnail, episodeTitle = item.episodeTitle.metadataText() ?: updatedItem.episodeTitle)
             if (enriched != item) editor.putString(item.id, Json.encodeToString(enriched))
             enriched
         }
@@ -203,10 +233,14 @@ internal object Downloads {
         items.value = updated
     }
 
+    fun enqueue(context: Context, item: Download, previous: Download? = null) {
+        if (change(context, previous, listOf(item))) toast(context.getString(R.string.starting_download))
+    }
+
     @Synchronized
-    fun change(context: Context, old: Download? = null, add: List<Download> = emptyList()) {
+    fun change(context: Context, old: Download? = null, add: List<Download> = emptyList()): Boolean {
         load(context)
-        if (old != null && old !in items.value) return
+        if (old != null && old !in items.value) return false
         val editor = context.getSharedPreferences("episodes", Context.MODE_PRIVATE).edit()
         val before = items.value
         val list = before.toMutableList()
@@ -234,6 +268,7 @@ internal object Downloads {
         val retained = list.filterNot { it.ready }.mapTo(hashSetOf()) { it.id }
         before.filter { !it.ready && it.id !in retained }.forEach(::discard)
         if (queued) schedule(context, ExistingWorkPolicy.APPEND_OR_REPLACE)
+        return queued
     }
 
     private fun schedule(context: Context, policy: ExistingWorkPolicy) {
@@ -261,6 +296,7 @@ fun downloadEpisode(
         extractor.stream(video),
         torrentio = extractor is ani.saikou.parsers.anime.extractors.TorrentioExtractor,
         cover = media.cover, episodeTitle = episode.title, score = media.meanScore,
+        banner = media.banner, shareLink = media.shareLink, totalEpisodes = media.anime?.totalEpisodes,
         releasing = media.status == "RELEASING", description = episode.desc,
         seasonNumber = episode.seasonNumber, seasonEpisodeNumber = episode.seasonEpisodeNumber,
         thumbnail = episode.thumb?.takeIf { it.url != media.cover }?.let { Input(it.url, it.headers) },
@@ -277,6 +313,6 @@ fun downloadEpisode(
     val sameStream = existing != null && !existing.ready && existing.source == item.source &&
         existing.server == item.server && existing.quality == item.quality && existing.index == index
     val next = if (sameStream && existing != null) item.copy(id = existing.id, directory = existing.directory) else item
-    Downloads.change(activity, old = existing, add = listOf(next))
+    Downloads.enqueue(activity, next, existing)
     return null
 }

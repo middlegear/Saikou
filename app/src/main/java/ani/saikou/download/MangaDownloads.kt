@@ -37,9 +37,9 @@ fun downloadMangaChapter(activity: Activity, media: Media, ch: MangaChapter) {
     Downloads.load(activity)
     val previous = Downloads.items.value.find { it.key == item.key && it.server == item.server }
     if (previous != null && !previous.ready && previous.state != "Queued") {
-        Downloads.change(activity, previous, listOf(item.copy(id = previous.id, directory = previous.directory)))
+        Downloads.enqueue(activity, item.copy(id = previous.id, directory = previous.directory), previous)
     } else {
-        Downloads.change(activity, add = listOf(item))
+        Downloads.enqueue(activity, item)
     }
 }
 

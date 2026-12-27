@@ -85,7 +85,7 @@ class TorrentioExtractor(
                     quality = getQuality(stream.name),
                     format = VideoType.CONTAINER,
                     file = FileUrl(magnet),
-                    extraNote = stream.title
+                    extraNote = buildNote(stream)
                 )
             }
         }
@@ -119,8 +119,25 @@ class TorrentioExtractor(
 
     private fun isUncached(name: String): Boolean = uncachedRegex.containsMatchIn(name)
 
-    private fun buildNote(stream: TorrentInfo): String =
-        if (isUncached(stream.name)) "${stream.title}\n(not cached)" else stream.title
+    private fun buildNote(stream: TorrentInfo): String {
+        val title = stream.title
+        val filename = stream.behaviorHints?.filename
+        val names = title.lineSequence().map { line ->
+            countryFlag.replace(line.split(releaseDetails, limit = 2).first(), "").trim(' ', '/', '|', '\t')
+        }.filter { it.isNotBlank() }.toList()
+        val file = filename?.takeIf { it.isNotBlank() }
+            ?: names.lastOrNull { it.endsWith(".mkv", true) || it.endsWith(".mp4", true) }
+            ?: names.firstOrNull()
+        val details = buildList {
+            seedCount.find(title)?.let { add("👤 ${it.groupValues[1]}") }
+            torrentSize.find(title)?.let { add("💾 ${it.groupValues[1]}") }
+            addAll(countryFlag.findAll(title).map { it.value }.distinct())
+        }
+        return listOfNotNull(
+            file?.substringAfterLast('/')?.substringAfterLast('\\')?.trim(),
+            details.joinToString("  ").ifBlank { null }
+        ).joinToString("\n")
+    }
 
     private fun getQuality(name: String): Int? {
         return when {
@@ -138,6 +155,10 @@ class TorrentioExtractor(
     )
 
     private companion object {
-        val uncachedRegex = Regex("\\[[^\\]]*download]", RegexOption.IGNORE_CASE)
+        private val seedCount = Regex("""(?:👤|👥|🌱)\uFE0F?\s*([\d,]+)""")
+        private val torrentSize = Regex("""(?i)💾\uFE0F?\s*(\d+(?:[.,]\d+)?\s*(?:[KMGT]i?)?B)\b""")
+        private val countryFlag = Regex("""[🇦-🇿]{2}""")
+        private val releaseDetails = Regex("""[👤👥🌱💾⚙🌐]""")
+        private val uncachedRegex = Regex("\\[[^\\]]*download]", RegexOption.IGNORE_CASE)
     }
 }

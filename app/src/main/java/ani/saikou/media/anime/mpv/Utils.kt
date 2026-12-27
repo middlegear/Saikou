@@ -116,6 +116,18 @@ data class Chapter(
     }
 }
 
+class TrackLanguage(val name: String, vararg val codes: String) {
+    val code = codes.first()
+    private val nativeName = java.util.Locale.forLanguageTag(code).let { it.getDisplayLanguage(it) }
+    private val pattern = Regex(
+        (codes.toList() + listOf(name, nativeName)).filter { it.isNotBlank() }.joinToString("|") {
+            "(?<![\\p{L}])" + Regex.escape(it) + "(?![\\p{L}])"
+        }, RegexOption.IGNORE_CASE
+    )
+
+    fun matches(value: String?): Boolean = value != null && pattern.containsMatchIn(value)
+}
+
 object TrackParser {
 
     fun parseTrackList(node: MPVNode?): Triple<List<AudioTrack>, List<SubtitleTrack>, List<VideoTrack>> {
@@ -149,7 +161,7 @@ object TrackParser {
                         ?: map["codec-bitrate"]?.asInt()?.toLong()
                     val codecProfile = map["codec-profile"]?.asString()
 
-                    val langName = langCodeToName(lang) ?: run {
+                    val langName = langCodeToName(lang) ?: map["title"]?.asString()?.takeIf { it.isNotBlank() } ?: run {
                         val metadata = map["metadata"]?.asMap()
                         val comment = metadata?.get("comment")?.asString()
                         if (!comment.isNullOrBlank()) comment.trim()
@@ -190,7 +202,7 @@ object TrackParser {
                         AudioTrack(
                             id = id,
                             name = name,
-                            language = lang,
+                            language = lang?.takeUnless { it.isBlank() || it.equals("und", true) },
                             codec = codec,
                             channels = channels,
                             isDefault = isDefault,
@@ -377,41 +389,48 @@ object TrackParser {
         else -> null
     }
 
-    fun langCodeToName(lang: String?): String? = when (lang?.lowercase()) {
-        "ja", "jpn" -> "Japanese"
-        "en", "eng" -> "English"
-        "zh", "zho", "chi" -> "Chinese"
-        "ko", "kor" -> "Korean"
-        "fr", "fra", "fre" -> "French"
-        "es", "spa" -> "Spanish"
-        "de", "deu", "ger" -> "German"
-        "ru", "rus" -> "Russian"
-        "it", "ita" -> "Italian"
-        "pt", "por" -> "Portuguese"
-        "ar", "ara" -> "Arabic"
-        "hi", "hin" -> "Hindi"
-        "th", "tha" -> "Thai"
-        "vi", "vie" -> "Vietnamese"
-        "ms", "msa", "may" -> "Malay"
-        "id", "ind" -> "Indonesian"
-        "tr", "tur" -> "Turkish"
-        "pl", "pol" -> "Polish"
-        "cs", "ces", "cze" -> "Czech"
-        "hu", "hun" -> "Hungarian"
-        "nl", "nld", "dut" -> "Dutch"
-        "sv", "swe" -> "Swedish"
-        "no", "nor" -> "Norwegian"
-        "da", "dan" -> "Danish"
-        "fi", "fin" -> "Finnish"
-        "he", "heb" -> "Hebrew"
-        "uk", "ukr" -> "Ukrainian"
-        "ro", "ron", "rum" -> "Romanian"
-        "bg", "bul" -> "Bulgarian"
-        "hr", "hrv" -> "Croatian"
-        "sk", "slk", "slo" -> "Slovak"
-        "el", "ell", "gre" -> "Greek"
-        else -> null
+    val languages = listOf(
+        TrackLanguage("Japanese", "ja", "jpn", "jp"),
+        TrackLanguage("English", "en", "eng"),
+        TrackLanguage("Chinese", "zh", "zho", "chi"),
+        TrackLanguage("Korean", "ko", "kor"),
+        TrackLanguage("French", "fr", "fra", "fre"),
+        TrackLanguage("Spanish", "es", "spa"),
+        TrackLanguage("German", "de", "deu", "ger"),
+        TrackLanguage("Russian", "ru", "rus"),
+        TrackLanguage("Italian", "it", "ita"),
+        TrackLanguage("Portuguese", "pt", "por"),
+        TrackLanguage("Arabic", "ar", "ara"),
+        TrackLanguage("Hindi", "hi", "hin"),
+        TrackLanguage("Thai", "th", "tha"),
+        TrackLanguage("Vietnamese", "vi", "vie"),
+        TrackLanguage("Malay", "ms", "msa", "may"),
+        TrackLanguage("Indonesian", "id", "ind"),
+        TrackLanguage("Turkish", "tr", "tur"),
+        TrackLanguage("Polish", "pl", "pol"),
+        TrackLanguage("Czech", "cs", "ces", "cze"),
+        TrackLanguage("Hungarian", "hu", "hun"),
+        TrackLanguage("Dutch", "nl", "nld", "dut"),
+        TrackLanguage("Swedish", "sv", "swe"),
+        TrackLanguage("Norwegian", "no", "nor"),
+        TrackLanguage("Danish", "da", "dan"),
+        TrackLanguage("Finnish", "fi", "fin"),
+        TrackLanguage("Hebrew", "he", "heb"),
+        TrackLanguage("Ukrainian", "uk", "ukr"),
+        TrackLanguage("Romanian", "ro", "ron", "rum"),
+        TrackLanguage("Bulgarian", "bg", "bul"),
+        TrackLanguage("Croatian", "hr", "hrv"),
+        TrackLanguage("Slovak", "sk", "slk", "slo"),
+        TrackLanguage("Greek", "el", "ell", "gre"),
+    )
+
+    fun language(lang: String?): TrackLanguage? {
+        if (lang.isNullOrBlank()) return null
+        val code = lang.trim().lowercase().substringBefore('-').substringBefore('_')
+        return languages.firstOrNull { code in it.codes } ?: languages.firstOrNull { it.matches(lang) }
     }
+
+    fun langCodeToName(lang: String?): String? = language(lang)?.name
 }
 
 data class PendingMediaState(
