@@ -12,16 +12,27 @@ def gitCommitHash = providers.exec {
     commandLine("git", "rev-parse", "--verify", "--short", "HEAD")
 }.standardOutput.asText.getOrElse("").trim()
 
+
+def discordId = providers.gradleProperty('DISCORD_APPLICATION_ID')
+        .orElse(providers.environmentVariable('DISCORD_APPLICATION_ID'))
+        .getOrElse('1586511561252536342').trim()
+if (discordId && !(discordId ==~ /[1-9][0-9]{16,19}/)) {
+    throw new GradleException('DISCORD_APPLICATION_ID must be a numeric Discord application ID')
+}
+
 android {
     namespace 'ani.saikou'
     compileSdk 37
 
     defaultConfig {
         applicationId "ani.saikou"
+        buildConfigField 'String', 'DISCORD_APPLICATION_ID', '"'+discordId+'"'
+        manifestPlaceholders.discordScheme = "discord-${discordId ?: 'unconfigured'}"
+        manifestPlaceholders.discordConfigured = (!discordId.isEmpty()).toString()
         minSdk 26
         targetSdk 37
         versionCode((System.currentTimeMillis() / 60000).toInteger())
-        versionName "1.4.3"
+        versionName "1.5.0"
 
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a'
@@ -132,6 +143,9 @@ dependencies {
     // MPV + FFMpeg
     implementation files("libs/mpv-android-lib-0.1.16.aar")
     implementation files("libs/animiru-ffmpeg-kit-1.0.0.aar")
+    // The local AAR has no POM to bring in FFmpegKitConfig's runtime dependency.
+    implementation 'com.arthenica:smart-exception-java:0.2.1'
+    testImplementation 'junit:junit:4.13.2'
 
 
     // --- Compose BOM  ---

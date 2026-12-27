@@ -158,7 +158,9 @@ class MangaReaderActivity : AppCompatActivity() {
 
         media = if (model.getMedia().value == null)
             try {
-                (intent.getSerialized("media")) ?: return
+                val offlineId = intent.getStringExtra("offlineChapter")
+                if (offlineId != null) ani.saikou.download.offlineManga(this, offlineId) ?: return finish()
+                else intent.getSerialized<Media>("media") ?: return
             } catch (e: Exception) {
                 logError(e)
                 return
@@ -174,7 +176,7 @@ class MangaReaderActivity : AppCompatActivity() {
 
         model.mangaReadSources = if (media.isAdult) HMangaSources else MangaSources
         binding.mangaReaderSource.visibility = if (settings.showSource) View.VISIBLE else View.GONE
-        binding.mangaReaderSource.text = model.mangaReadSources!!.names[media.selected!!.source]
+        binding.mangaReaderSource.text = if (offline) "Offline" else model.mangaReadSources!!.names[media.selected!!.source]
 
         binding.mangaReaderTitle.text = media.userPreferredName
 
@@ -189,7 +191,7 @@ class MangaReaderActivity : AppCompatActivity() {
 
         showProgressDialog = if (settings.askIndividual) loadData<Boolean>("${media.id}_progressDialog") != true else false
         progressDialog =
-            if (showProgressDialog && Anilist.userid != null && if (media.isAdult) settings.updateForH else true)
+            if (!offline && showProgressDialog && Anilist.userid != null && if (media.isAdult) settings.updateForH else true)
                 AlertDialog.Builder(this, R.style.DialogTheme).setTitle(getString(R.string.title_update_progress)).apply {
                     setMultiChoiceItems(
                         arrayOf(getString(R.string.dont_ask_again, media.userPreferredName)),
@@ -245,7 +247,7 @@ class MangaReaderActivity : AppCompatActivity() {
             if (chap != null) {
                 chapter = chap
                 media.manga!!.selectedChapter = chapter.number
-                media.selected = model.loadSelected(media)
+                if (!offline) media.selected = model.loadSelected(media)
                 saveData("${media.id}_current_chp", chap.number, this)
                 currentChapterIndex = chaptersArr.indexOf(chap.number)
                 binding.mangaReaderChapterSelect.setSelection(currentChapterIndex)
@@ -664,7 +666,10 @@ class MangaReaderActivity : AppCompatActivity() {
             }
     }
 
+    private val offline get() = intent.hasExtra("offlineChapter")
+
     private fun progress(runnable: Runnable) {
+        if (offline) return runnable.run()
         if (maxChapterPage - currentChapterPage <= 1 && Anilist.userid != null) {
             if (showProgressDialog && progressDialog != null) {
                 progressDialog?.setCancelable(false)

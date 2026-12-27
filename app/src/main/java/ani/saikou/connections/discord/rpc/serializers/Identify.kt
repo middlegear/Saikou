@@ -8,6 +8,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class Identify(
     val token: String,
-    val properties: IdentifyProperties
+    val properties: IdentifyProperties,
+    val intents: Int = 0
 )
 

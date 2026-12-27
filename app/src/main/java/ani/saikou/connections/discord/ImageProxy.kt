@@ -31,7 +31,7 @@ class ImageProxy(
     suspend fun fetchDiscordUri(imageUrl: String?, cacheKey: String): String? {
         if (imageUrl.isNullOrBlank()) return null
 
-        cachedImages[cacheKey]?.let { convertedImage ->
+        cachedImages[imageUrl]?.let { convertedImage ->
             Log.d(TAG, "Local Image cache hit: $cacheKey")
             return convertedImage
         }
@@ -57,7 +57,7 @@ class ImageProxy(
             val jsonBody = json.encodeToString(payload)
 
             val request = Request.Builder()
-                .url("https://discord.com/api/v9/applications/$applicationId/external-assets")
+                .url("https://discord.com/api/v10/applications/$applicationId/external-assets")
                 .header("Authorization", userToken.toString())
                 .header("Content-Type", "application/json")
                 .post(jsonBody.toRequestBody("application/json".toMediaType()))
@@ -87,7 +87,7 @@ class ImageProxy(
         val finalUri = "mp:$normalizedPath"
 
         Log.d(TAG, "Caching successful response for: $cacheKey -> $finalUri")
-        cachedImages[cacheKey] = finalUri
+        cachedImages[imageUrl] = finalUri
         return finalUri
     }
 

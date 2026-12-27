@@ -28,7 +28,7 @@ class KickAssAnime : AnimeParser() {
 
     override val name = "KickAssAnime"
     override val saveName = "KickAssAnime"
-    override val hostUrl = "https://kaa.lt"
+    override val hostUrl = "https://kaa.al"
     override val isDubAvailableSeparately = false
 
     private val apiUrl: String

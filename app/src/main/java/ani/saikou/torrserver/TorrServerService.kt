@@ -36,6 +36,7 @@ class TorrServerService : Service() {
     var controller: TorrServerPlaybackController? = null
         private set
 
+    private var activeDownloads = 0 // main thread only
     private var inactivityJob: Job? = null
     private var statsJob: Job? = null
 
@@ -62,8 +63,9 @@ class TorrServerService : Service() {
 
         ensureEngineStarted()
 
+        // A download-only binding already runs under WorkManager’s foreground notification.
+        // Started playback promotes this service in onStartCommand.
         acquireWakeLock()
-        startForegroundNotification()
         startInactivityTimer()
     }
 
@@ -99,7 +101,7 @@ class TorrServerService : Service() {
     }
 
     private fun startInactivityTimer() {
-        if (inactivityJob?.isActive == true) return
+        if (activeDownloads > 0 || inactivityJob?.isActive == true) return
         inactivityJob = serviceScope.launch {
             Log.d(TAG, "Inactivity timer started: will shut down in 10 minutes if idle")
             delay(INACTIVITY_TIMEOUT)
@@ -183,6 +185,11 @@ class TorrServerService : Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         Log.d(TAG, "Service onTaskRemoved")
+        if (activeDownloads > 0) {
+            releaseStream()
+            super.onTaskRemoved(rootIntent)
+            return
+        }
 
         CoroutineScope(Dispatchers.IO).launch(NonCancellable) {
             stopServerAndRelease()
@@ -247,6 +254,24 @@ class TorrServerService : Service() {
             }
             true
         }
+
+    internal suspend fun <T> withDownloadServer(block: suspend (TorrServerApiClient) -> T): T {
+        return withContext(Dispatchers.Main.immediate) {
+            activeDownloads++
+            cancelInactivityTimer()
+            try {
+                withContext(Dispatchers.IO) {
+                    if (!ensureServerRunning()) throw java.io.IOException("TorrServer startup failed")
+                    block(checkNotNull(apiClient))
+                }
+            } finally {
+                activeDownloads--
+                if (controller?.getCurrentStats()?.stage in listOf(TorrentStats.Stage.STOPPED, TorrentStats.Stage.ERROR)) {
+                    startInactivityTimer()
+                }
+            }
+        }
+    }
 
     suspend fun resolveStreamUrl(
         magnetOrUrl: String,
@@ -372,7 +397,7 @@ class TorrServerService : Service() {
 
         val builder = NotificationCompat.Builder(this, channelId)
             .setContentTitle("Saikou")
-            .setContentText("P2P Streaming is Active")
+            .setContentText(getString(R.string.p2p_service_active))
             .setSmallIcon(R.drawable.monochrome)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)

@@ -1,5 +1,7 @@
 package ani.saikou.media.anime.mpv
 
+import ani.saikou.download.offline
+
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
@@ -17,6 +19,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import ani.saikou.connections.anilist.Anilist
+import ani.saikou.connections.discord.Discord
 import ani.saikou.connections.discord.WebSocketRPC
 import ani.saikou.connections.updateProgress
 import ani.saikou.loadData
@@ -401,7 +404,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _playerRef = WeakReference(playerInstance)
         _attachedPlayerView.value = playerInstance
 
-        discordRPC.connect()
+        stateJobs += viewModelScope.launch {
+            Discord.state.collect { settings ->
+                if (settings.canShare) discordRPC.ensureConnected() else discordRPC.close()
+            }
+        }
 
         setupSystemVolumeSync(playerInstance)
 
@@ -904,7 +911,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     extractor = resolvedExtractor
                     video = resolvedVideo
                     resolvedExtractor.onVideoPlayed(resolvedVideo)
-                    saveContinueState(currentMedia, ep)
+                    if (!currentMedia.offline) saveContinueState(currentMedia, ep)
 
                     val startPosition = loadData<Long>("${currentMedia.id}_${ep.number}", activity) ?: 0L
                     val headers = resolvedVideo.file.headers
@@ -1051,6 +1058,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
 
     fun loadSkipTimes(media: Media, episode: Episode, durationMs: Long) {
+        if (media.offline) return
         viewModelScope.launch(Dispatchers.IO) {
 
             if (chapters.value.size > 1) {
@@ -1135,9 +1143,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val currentMedia = media ?: return
         val episodeNumber = currentEpisode?.number ?: currentMedia.anime?.selectedEpisode ?: return
 
-        saveData(
-            "${currentMedia.id}_${episodeNumber}", currentPosition.value, getApplication()
-        )
+        val key = "${currentMedia.id}_$episodeNumber"
+        saveData(key, currentPosition.value, getApplication())
+        if (duration.value > 0L) saveData("${key}_max", duration.value, getApplication())
     }
 
     fun release(mediaDetailsModel: MediaDetailsViewModel) {
@@ -1168,6 +1176,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         saveCurrentPosition()
         val targetEpisodeNumber = episodeArr[index]
 
+        if (currentMedia.offline) {
+            currentMedia.anime?.selectedEpisode = targetEpisodeNumber
+            mediaDetailsModel.setEpisode(episodes[targetEpisodeNumber], "offline")
+            return
+        }
         mediaDetailsModel.epChanged.postValue(false)
 
         mediaDetailsModel.onEpisodeClick(
@@ -1379,6 +1392,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     override fun onCleared() {
+        discordRPC.close()
         torrServerService?.releaseStream()
         removeVolumeObserver()
         super.onCleared()
@@ -1410,7 +1424,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 true
             }
         ) {
-            updateProgress(currentMedia, epNumber)
+            if (!currentMedia.offline) updateProgress(currentMedia, epNumber)
         }
     }
 

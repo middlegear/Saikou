@@ -25,6 +25,7 @@ class App : MultiDexApplication() {
         super.onCreate()
         registerActivityLifecycleCallbacks(mFTActivityLifecycleCallbacks)
 
+        ani.saikou.connections.discord.Discord.initialize(this)
         initializeNetwork(baseContext)
 
     }

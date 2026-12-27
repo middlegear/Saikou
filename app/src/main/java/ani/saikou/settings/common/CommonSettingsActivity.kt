@@ -1,7 +1,6 @@
 package ani.saikou.settings.common
 
 import android.annotation.SuppressLint
-import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -9,7 +8,6 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.core.view.updateLayoutParams
 import ani.saikou.R
 import ani.saikou.databinding.ActivityCommonSettingsBinding
@@ -20,7 +18,6 @@ import ani.saikou.navBarHeight
 import ani.saikou.saveData
 import ani.saikou.settings.UserInterfaceSettings
 import ani.saikou.settings.UserInterfaceSettingsActivity
-import ani.saikou.snackString
 import ani.saikou.startMainActivity
 import ani.saikou.statusBarHeight
 
@@ -93,36 +90,6 @@ class CommonSettingsActivity : AppCompatActivity() {
             saveData("settings_dns", position)
             initializeNetwork(this)
             binding.settingsDns.clearFocus()
-        }
-
-        // Download Manager Chooser
-        val managers = arrayOf("Default", "1DM", "ADM")
-        val downloadManagerDialog = AlertDialog.Builder(this, R.style.DialogTheme).setTitle("Download Manager")
-        var downloadManager = loadData<Int>("settings_download_manager") ?: 0
-
-        binding.settingsDownloadManager.setOnClickListener {
-            downloadManagerDialog.setSingleChoiceItems(managers, downloadManager) { dialog, count ->
-                downloadManager = count
-                saveData("settings_download_manager", downloadManager)
-                dialog.dismiss()
-            }.show()
-        }
-
-        // External SD Storage Switch
-        binding.settingsDownloadInSd.isChecked = loadData("sd_dl") ?: false
-        binding.settingsDownloadInSd.setOnCheckedChangeListener { _, isChecked ->
-            if (isChecked) {
-                val arrayOfFiles = ContextCompat.getExternalFilesDirs(this, null)
-                if (arrayOfFiles.size > 1 && arrayOfFiles[1] != null) {
-                    saveData("sd_dl", true)
-                } else {
-                    binding.settingsDownloadInSd.isChecked = false
-                    saveData("sd_dl", false)
-                    snackString(getString(R.string.noSdFound))
-                }
-            } else {
-                saveData("sd_dl", false)
-            }
         }
 
         // Continue Media Switch

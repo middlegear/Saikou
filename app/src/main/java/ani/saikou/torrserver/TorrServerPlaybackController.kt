@@ -51,7 +51,8 @@ class TorrServerPlaybackController(
         return try {
             updateStage(TorrentStats.Stage.RESOLVING_MAGNET, "Adding torrent...")
             Log.d(TAG, "Added torrent with uri: $magnetOrUrl")
-            val hash = apiClient.addTorrent(magnetOrUrl,title)
+            if (activeHash != null) releaseStream()
+            val hash = apiClient.addTorrent(magnetOrUrl, title)
             activeHash = hash
             Log.d(TAG, "Added torrent with hash: $hash")
 

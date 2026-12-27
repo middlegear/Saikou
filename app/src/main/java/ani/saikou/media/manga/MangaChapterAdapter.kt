@@ -79,6 +79,9 @@ class MangaChapterAdapter(
                 val ep = arr[position]
                 setAnimation(fragment.requireContext(), holder.binding.root, fragment.uiSettings)
                 binding.itemChapterNumber.text = ep.number
+                binding.chapterDownload.setOnClickListener {
+                    ani.saikou.download.downloadMangaChapter(fragment.requireActivity(), media, ep)
+                }
                 if (!ep.title.isNullOrEmpty()) {
                     binding.itemChapterTitle.text = ep.title
                     binding.itemChapterTitle.setOnLongClickListener {

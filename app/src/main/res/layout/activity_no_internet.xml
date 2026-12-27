@@ -41,6 +41,16 @@
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toBottomOf="@+id/noInternetSad" />
+
+            <Button
+                android:id="@+id/downloadsButton"
+                android:layout_width="wrap_content"
+                android:layout_height="56dp"
+                android:layout_marginTop="16dp"
+                android:fontFamily="@font/poppins_bold"
+                android:text="@string/downloads"
+                app:cornerRadius="16dp"
+                app:icon="@drawable/ic_round_download_24" />
         </LinearLayout>
 
         <Button

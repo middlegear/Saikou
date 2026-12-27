@@ -1,14 +1,10 @@
 package ani.saikou.settings
 
-import android.app.DownloadManager
-import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.core.content.ContextCompat
 import ani.saikou.*
 import ani.saikou.connections.anilist.Anilist
 import ani.saikou.others.imagesearch.ImageSearchActivity
@@ -62,18 +58,7 @@ class SettingsDialogFragment : BottomSheetDialogFragment() {
             dismiss()
         }
         binding.settingsDownloads.setSafeOnClickListener {
-            try {
-                val arrayOfFiles = ContextCompat.getExternalFilesDirs(requireContext(), null)
-                startActivity(
-                    if (loadData<Boolean>("sd_dl") == true && arrayOfFiles.size > 1 && arrayOfFiles[0] != null && arrayOfFiles[1] != null) {
-                        val parentDirectory = arrayOfFiles[1].toString()
-                        val intent = Intent(Intent.ACTION_VIEW)
-                        intent.setDataAndType(Uri.parse(parentDirectory), "resource/folder")
-                    } else Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)
-                )
-            } catch (e: ActivityNotFoundException) {
-                toast(getString(R.string.file_manager_not_found))
-            }
+            startActivity(Intent(requireContext(), ani.saikou.download.DownloadsActivity::class.java))
             dismiss()
         }
     }

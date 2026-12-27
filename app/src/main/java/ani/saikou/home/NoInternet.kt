@@ -1,6 +1,8 @@
 package ani.saikou.home
 
+import android.content.Intent
 import android.os.Bundle
+import ani.saikou.download.DownloadsActivity
 import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.updateLayoutParams
@@ -20,6 +22,9 @@ class NoInternet : AppCompatActivity() {
         binding.refreshContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
             topMargin = statusBarHeight
             bottomMargin = navBarHeight
+        }
+        binding.downloadsButton.setOnClickListener {
+            startActivity(Intent(this, DownloadsActivity::class.java))
         }
         binding.refreshButton.setOnClickListener {
             if (isOnline(this)) {

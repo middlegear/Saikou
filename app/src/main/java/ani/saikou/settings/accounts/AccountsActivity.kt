@@ -12,12 +12,12 @@ import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import ani.saikou.BuildConfig
 import ani.saikou.R
+import ani.saikou.connections.discord.Discord
+import com.bumptech.glide.Glide
 import ani.saikou.connections.anilist.Anilist
 import ani.saikou.connections.anilist.room.debrid.DebridRepository
-import ani.saikou.connections.discord.auth.DiscordRepository
-import ani.saikou.connections.discord.auth.DiscordViewModel
-import ani.saikou.connections.discord.rpc.RpcRepository
 import ani.saikou.connections.mal.MAL
 import ani.saikou.databinding.ActivityAccountsSettingsBinding
 import ani.saikou.initActivity
@@ -36,7 +36,7 @@ import kotlinx.coroutines.launch
 class AccountsActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityAccountsSettingsBinding
-    private lateinit var viewModel: DiscordViewModel
+    private var boundAvatar: String? = null
 
     private val debridRepository by lazy { DebridRepository(this) }
 
@@ -70,10 +70,6 @@ class AccountsActivity : AppCompatActivity() {
 
         initActivity(this)
 
-        val discord = DiscordRepository(this)
-        val rpc = RpcRepository(this)
-        viewModel = DiscordViewModel(discord, rpc)
-
         binding.accountsMainLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
             topMargin = statusBarHeight
             bottomMargin = navBarHeight
@@ -93,7 +89,6 @@ class AccountsActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         reloadAccounts()
-        viewModel.loadDiscordUser()
     }
 
     private fun reloadAccounts() {
@@ -328,44 +323,49 @@ class AccountsActivity : AppCompatActivity() {
     // ----------------------------------------------------------------- Discord
 
     private fun setupDiscordStateObserver() {
+        if (BuildConfig.DISCORD_APPLICATION_ID.isEmpty()) {
+            binding.settingsDiscordLogin.setText(R.string.discord_unconfigured)
+            binding.settingsDiscordLogin.isEnabled = false
+            binding.settingsDiscordUsername.visibility = View.GONE
+            binding.settingsDiscordRPCSwitch.visibility = View.GONE
+            return
+        }
+        binding.settingsDiscordLogin.setOnClickListener {
+            val state = Discord.state.value
+            if (state.busy || state.name != null) Discord.logout() else Discord.login(this)
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.uiState.collect { state ->
-                    if (state.isLoggedIn) {
-                        binding.settingsDiscordUsername.visibility = View.VISIBLE
-                        binding.settingsDiscordUsername.text = state.username
-                        binding.settingsDiscordAvatar.loadImage(state.avatarUrl)
-
-                        binding.settingsDiscordLogin.text = getString(R.string.logout)
-                        binding.settingsDiscordLogin.setOnClickListener {
-                            viewModel.logout()
-                        }
-
-                        binding.settingsDiscordRPCSwitch.apply {
-                            isChecked = state.isRpcEnabled
-                            setOnCheckedChangeListener { _, isChecked ->
-                                viewModel.setRpcEnabled(isChecked)
-                            }
-                            visibility = View.VISIBLE
-                        }
-
-                        binding.settingsDiscordRPCText.visibility = View.VISIBLE
-                    } else {
-                        binding.settingsDiscordUsername.visibility = View.GONE
-                        binding.settingsDiscordAvatar.setImageResource(R.drawable.ic_round_person_24)
-                        binding.settingsDiscordLogin.text = getString(R.string.login)
-                        binding.settingsDiscordLogin.setOnClickListener {
-                            DiscordRepository(this@AccountsActivity)
-                                .warning(this@AccountsActivity)
-                                .show(supportFragmentManager, "discord_warning")
-                        }
-
-                        binding.settingsDiscordRPCSwitch.visibility = View.GONE
-                        binding.settingsDiscordRPCText.visibility = View.GONE
-                    }
+                Discord.state.collect { state ->
+                    renderDiscord(state)
                 }
             }
         }
+    }
+
+    private fun renderDiscord(state: Discord.State) = with(binding) {
+        val linked = state.name != null
+        settingsDiscordUsername.visibility = if (linked || state.failed || state.busy) View.VISIBLE else View.GONE
+        settingsDiscordUsername.text = when {
+            state.busy -> getString(R.string.discord_connecting)
+            state.failed -> getString(R.string.discord_try_again)
+            else -> state.name
+        }
+        if (boundAvatar != state.avatar) {
+            boundAvatar = state.avatar
+            Glide.with(settingsDiscordAvatar).clear(settingsDiscordAvatar)
+            settingsDiscordAvatar.setImageResource(R.drawable.ic_round_person_24)
+            settingsDiscordAvatar.loadImage(state.avatar)
+        }
+        settingsDiscordLogin.setText(when {
+            state.busy -> R.string.cancel
+            linked -> R.string.logout
+            else -> R.string.login
+        })
+        settingsDiscordRPCSwitch.visibility = if (linked) View.VISIBLE else View.GONE
+        settingsDiscordRPCSwitch.setOnCheckedChangeListener(null)
+        settingsDiscordRPCSwitch.isChecked = state.enabled
+        settingsDiscordRPCSwitch.setOnCheckedChangeListener { _, enabled -> Discord.enable(enabled) }
     }
 
     private fun setupAccountHelp() {

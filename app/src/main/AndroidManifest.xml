@@ -23,10 +23,7 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
 
     <queries>
-        <package android:name="idm.internet.download.manager.plus" />
-        <package android:name="idm.internet.download.manager" />
-        <package android:name="idm.internet.download.manager.adm.lite" />
-        <package android:name="com.dv.adm" />
+        <package android:name="com.discord" />
     </queries>
 
     <application
@@ -42,6 +39,12 @@
         android:theme="@style/Theme.Saikou"
         android:usesCleartextTraffic="true"
         tools:ignore="AllowBackup">
+
+        <activity android:name=".download.DownloadsActivity" android:exported="false" />
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
 
         <activity
             android:name="ani.saikou.media.novel.novelreader.NovelReaderActivity"
@@ -124,7 +127,7 @@
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback|specialUse"
-            android:stopWithTask="true">
+            android:stopWithTask="false">
 
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
@@ -192,19 +195,16 @@
         </activity>
 
         <activity
-            android:name="ani.saikou.connections.discord.auth.Login"
-            android:configChanges="orientation|screenSize|layoutDirection"
+            android:name="ani.saikou.connections.discord.DiscordCallbackActivity"
+            android:enabled="${discordConfigured}"
+            android:noHistory="true"
             android:excludeFromRecents="true"
-            android:exported="true"
-            android:launchMode="singleTask">
-            <intent-filter android:label="Discord Login for Saikou">
+            android:exported="true">
+            <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="saikou" />
-                <data android:scheme="http" />
-                <data android:scheme="https" />
-                <data android:host="discord.saikou.com" />
+                <data android:scheme="${discordScheme}" />
             </intent-filter>
         </activity>
 

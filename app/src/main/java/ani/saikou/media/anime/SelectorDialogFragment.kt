@@ -22,7 +22,6 @@ import ani.saikou.media.Media
 import ani.saikou.media.MediaDetailsViewModel
 import ani.saikou.media.anime.mpv.MediaBridge
 import ani.saikou.media.anime.mpv.PlayerActivity
-import ani.saikou.others.Download.download
 import ani.saikou.parsers.VideoExtractor
 import ani.saikou.parsers.VideoType
 import kotlinx.coroutines.CoroutineScope
@@ -254,19 +253,27 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
                 if (video.quality != null) "${video.quality}p" else "Default Quality"
             binding.urlNote.text = video.extraNote ?: ""
             binding.urlNote.visibility = if (video.extraNote != null) View.VISIBLE else View.GONE
-//            binding.urlDownload.visibility = if(video.file.url.contains("mp4",ignoreCase = true))View.VISIBLE else View.GONE disable this for better implementation for downloads would need a good ui
-            binding.urlDownload.visibility = View.GONE
+            val magnet = video.file.url.startsWith("magnet:?", true)
+            val downloadable = magnet || video.file.url.startsWith("https://", true) ||
+                video.file.url.startsWith("http://", true)
+            binding.urlDownload.visibility = if (downloadable) View.VISIBLE else View.GONE
             binding.urlDownload.setSafeOnClickListener {
-                media!!.anime!!.episodes!![media!!.anime!!.selectedEpisode!!]!!.selectedExtractor =
-                    extractor.server.name
-                media!!.anime!!.episodes!![media!!.anime!!.selectedEpisode!!]!!.selectedVideo =
-                    position
-                binding.urlDownload.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                download(
-                    requireActivity(),
-                    media!!.anime!!.episodes!![media!!.anime!!.selectedEpisode!!]!!,
-                    media!!.userPreferredName
-                )
+                if (!downloadable) return@setSafeOnClickListener
+                val current = media
+                val ep = episode
+                if (current == null || ep == null || current.selected == null) {
+                    binding.urlNote.text = "Episode unavailable. Reopen the server list."
+                    binding.urlNote.visibility = View.VISIBLE
+                    return@setSafeOnClickListener
+                }
+                it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                val activity = requireActivity()
+                val message = ani.saikou.download.downloadEpisode(activity, current, ep, extractor, video, position)
+                if (message != null) {
+                    binding.urlNote.text = message
+                    binding.urlNote.visibility = View.VISIBLE
+                    return@setSafeOnClickListener
+                }
                 dismiss()
             }
             if (video.format == VideoType.CONTAINER) {
@@ -277,9 +284,7 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
                     ).toString() + " MB"
             } else {
                 binding.urlQuality.text = "Multi Quality"
-                if ((loadData<Int>("settings_download_manager") ?: 0) == 0) {
-                    binding.urlDownload.visibility = View.GONE
-                }
+                binding.urlSize.visibility = View.GONE
             }
         }
 

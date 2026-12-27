@@ -9,7 +9,7 @@ import androidx.recyclerview.widget.RecyclerView
 import ani.saikou.FileUrl
 import ani.saikou.copyToClipboard
 import ani.saikou.databinding.ItemUrlBinding
-import ani.saikou.others.Download.download
+import ani.saikou.download.downloadBook
 import ani.saikou.parsers.Book
 import ani.saikou.setSafeOnClickListener
 import ani.saikou.tryWith
@@ -33,10 +33,11 @@ class UrlAdapter(private val urls: List<FileUrl>, val book: Book, val novel: Str
 
     inner class UrlViewHolder(val binding: ItemUrlBinding) : RecyclerView.ViewHolder(binding.root) {
         init {
+            binding.urlDownload.setSafeOnClickListener { itemView.performClick() }
             itemView.setSafeOnClickListener {
                 tryWith(true) {
                     binding.urlDownload.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    download(
+                    downloadBook(
                         itemView.context,
                         book,
                         bindingAdapterPosition,

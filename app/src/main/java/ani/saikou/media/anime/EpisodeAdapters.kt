@@ -18,9 +18,9 @@ import com.bumptech.glide.load.model.GlideUrl
 fun handleProgress(cont: LinearLayout, bar: View, empty: View, mediaId: Int, ep: String) {
     val curr = loadData<Long>("${mediaId}_${ep}")
     val max = loadData<Long>("${mediaId}_${ep}_max")
-    if (curr != null && max != null) {
+    if (curr != null && max != null && max > 0L) {
         cont.visibility = View.VISIBLE
-        val div = curr.toFloat() / max.toFloat()
+        val div = (curr.toFloat() / max.toFloat()).coerceIn(0f, 1f)
         val barParams = bar.layoutParams as LinearLayout.LayoutParams
         barParams.weight = div
         bar.layoutParams = barParams

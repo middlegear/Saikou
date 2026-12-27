@@ -1,5 +1,7 @@
 package ani.saikou.media.anime.mpv
 
+import ani.saikou.download.offline
+
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -60,7 +62,7 @@ class PlayerActivity : AppCompatActivity() {
 
         val showProgressDialog = loadData<Boolean>("${media.id}_progressDialog") ?: true
 
-        if (showProgressDialog && Anilist.userid != null && if (media.isAdult) playerModel.settings.updateForH else true) {
+        if (!media.offline && showProgressDialog && Anilist.userid != null && if (media.isAdult) playerModel.settings.updateForH else true) {
             playerModel.setDialogShowing(true)
 
             AlertDialog.Builder(this, R.style.DialogTheme)

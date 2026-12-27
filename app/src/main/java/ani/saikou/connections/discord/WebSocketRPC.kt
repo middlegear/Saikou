@@ -2,9 +2,7 @@ package ani.saikou.connections.discord
 
 import android.content.Context
 import android.util.Log
-import ani.saikou.connections.discord.rpc.RpcRepository
 import ani.saikou.connections.discord.rpc.serializers.*
-import ani.saikou.connections.discord.auth.DiscordRepository
 import kotlinx.coroutines.*
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
@@ -25,10 +23,10 @@ class WebSocketRPC(private val context: Context) {
         object Closed : ConnectionState()
     }
 
-    private val rpcRepository: RpcRepository by lazy { RpcRepository(context) }
-    private val discordRepository: DiscordRepository by lazy { DiscordRepository(context) }
+    @Volatile
+    private var refreshOnIdentify = false
 
-    private val applicationId: String = "876336799774056754"
+    private val applicationId = DiscordAuth.ID
     private val json =
         Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
 
@@ -86,7 +84,7 @@ class WebSocketRPC(private val context: Context) {
         const val MAX_BACKOFF_MS = 30_000L
     }
 
-    private fun isEnabled(): Boolean = rpcRepository.loadRpcPreference()
+    private fun isEnabled(): Boolean = Discord.state.value.canShare
 
     private fun isConnected(): Boolean =
         connectionState is ConnectionState.Connected || connectionState is ConnectionState.Ready
@@ -199,6 +197,7 @@ class WebSocketRPC(private val context: Context) {
                 override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                     ifCurrent(webSocket) {
                         Log.d("RPC", "Gateway closing: $code")
+                        if (code == 4004) refreshOnIdentify = true
                         webSocket.close(1000, null)
                         handleConnectionLoss()
                     }
@@ -278,7 +277,7 @@ class WebSocketRPC(private val context: Context) {
         durationMs: Long,
         currentPosMs: Long
     ) {
-        if (durationMs <= 0 || !isEnabled()) {
+        if (durationMs <= 0) {
             Log.d("RPC", "Skipping onDurationReady: invalid duration or RPC disabled")
             return
         }
@@ -295,7 +294,7 @@ class WebSocketRPC(private val context: Context) {
     }
 
     fun onPlaybackChanged(isPlaying: Boolean, currentPosMs: Long) {
-        if (!isEnabled() || !sentInitialPresence) {
+        if (!sentInitialPresence) {
             Log.d("RPC", "Ignoring onPlaybackChanged: presence not initialized")
             return
         }
@@ -392,21 +391,10 @@ class WebSocketRPC(private val context: Context) {
 
                         val pending = pendingPresence
                         pendingPresence = null
-                        val config = currentConfig
-
                         if (pending != null) {
                             sendToGateway(3, pending)
-                        } else if (config != null && sentInitialPresence) {
-                            val playing = lastIsPlaying
-                            scope.launch {
-                                try {
-                                    val presence = buildPresenceData(config, playing)
-                                    sendToGateway(3, presence)
-                                    Log.d("RPC", "Re-sent presence on gateway ready")
-                                } catch (e: Exception) {
-                                    Log.e("RPC", "Error sending presence on ready: ${e.message}")
-                                }
-                            }
+                        } else if (currentConfig != null && sentInitialPresence) {
+                            updatePresence(lastIsPlaying)
                         }
                     }
                 }
@@ -417,28 +405,36 @@ class WebSocketRPC(private val context: Context) {
     }
 
     private fun sendIdentify() {
+        val socket = webSocket ?: return
         scope.launch {
             try {
-                val userToken = discordRepository.getSavedToken()
+                val userToken = Discord.authorization(refreshOnIdentify)
+                if (webSocket !== socket || !isEnabled()) return@launch
+                refreshOnIdentify = false
 
-                if (userToken != null) {
-                    Log.d("RPC", "Token retrieved, initializing asset manager...")
-                    assetManager = ImageProxy(
-                        applicationId,
-                        userToken,
-                        client,
-                        json
-                    )
-                    val data = Identify(userToken, IdentifyProperties("windows", "chrome", "disco"))
-                    sendToGateway(2, data)
-                    Log.d("RPC", "Identify sent")
-                } else {
-                    Log.e("RPC", "Cannot identify: No user token found.")
-                    close()
+                ifCurrent(socket) {
+                    if (userToken != null) {
+                        Log.d("RPC", "Token retrieved, initializing asset manager...")
+                        assetManager = ImageProxy(
+                            applicationId,
+                            userToken,
+                            client,
+                            json
+                        )
+                        val data = Identify(userToken, IdentifyProperties("Android", "Saikou", "Saikou"))
+                        sendToGateway(2, data)
+                        Log.d("RPC", "Identify sent")
+                    } else {
+                        Log.e("RPC", "Cannot identify: No user token found.")
+                        close()
+                    }
                 }
             } catch (e: Exception) {
-                Log.e("RPC", "Error in sendIdentify: ${e.message}")
-                close()
+                Log.e("RPC", "Error authorizing Discord session")
+                ifCurrent(socket) {
+                    handleConnectionLoss()
+                    socket.close(1000, "Authorization failed")
+                }
             }
         }
     }
@@ -488,9 +484,11 @@ class WebSocketRPC(private val context: Context) {
         }
 
         presenceUpdateJob?.cancel()
+        pendingPresence = null
         presenceUpdateJob = scope.launch {
             try {
                 val presence = buildPresenceData(config, isPlaying)
+                ensureActive()
 
                 when {
                     isReadyForPresence() && webSocket != null -> {

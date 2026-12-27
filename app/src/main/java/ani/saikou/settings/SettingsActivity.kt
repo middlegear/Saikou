@@ -125,32 +125,6 @@
 //            startActivity(Intent(this, TorrServerActivity::class.java))
 //        }
 //
-//        val managers = arrayOf("Default", "1DM", "ADM")
-//        val downloadManagerDialog =
-//            AlertDialog.Builder(this, R.style.DialogTheme).setTitle("Download Manager")
-//        var downloadManager = loadData<Int>("settings_download_manager") ?: 0
-//        binding.settingsDownloadManager.setOnClickListener {
-//            downloadManagerDialog.setSingleChoiceItems(managers, downloadManager) { dialog, count ->
-//                downloadManager = count
-//                saveData("settings_download_manager", downloadManager)
-//                dialog.dismiss()
-//            }.show()
-//        }
-//
-//        binding.settingsDownloadInSd.isChecked = loadData("sd_dl") ?: false
-//        binding.settingsDownloadInSd.setOnCheckedChangeListener { _, isChecked ->
-//            if (isChecked) {
-//                val arrayOfFiles = ContextCompat.getExternalFilesDirs(this, null)
-//                if (arrayOfFiles.size > 1 && arrayOfFiles[1] != null) {
-//                    saveData("sd_dl", true)
-//                } else {
-//                    binding.settingsDownloadInSd.isChecked = false
-//                    saveData("sd_dl", false)
-//                    snackString(getString(R.string.noSdFound))
-//                }
-//            } else saveData("sd_dl", false)
-//        }
-//
 //        binding.settingsContinueMedia.isChecked = loadData("continue_media") ?: true
 //        binding.settingsContinueMedia.setOnCheckedChangeListener { _, isChecked ->
 //            saveData("continue_media", isChecked)

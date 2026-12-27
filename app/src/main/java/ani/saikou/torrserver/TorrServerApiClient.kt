@@ -6,6 +6,9 @@ import ani.saikou.torrserver.models.TorrentFile
 import ani.saikou.torrserver.models.TorrentStats
 import ani.saikou.torrserver.utils.TorrentSettings
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
@@ -75,7 +78,29 @@ class TorrServerApiClient(
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
-    suspend fun addTorrent(link: String, title: String = ""): String = withContext(Dispatchers.IO) {
+    // Playback and several offline episodes can share the same torrent hash.
+    // Serialize add/remove so a late release cannot remove a newly acquired stream.
+    private val torrentMutex = Mutex()
+    private val owners = mutableMapOf<String, Int>()
+
+    suspend fun addTorrent(link: String, title: String = ""): String = torrentMutex.withLock {
+        val hash = withContext(NonCancellable) { addToServer(link, title) }
+        if (hash.isBlank()) throw IOException("TorrServer did not return a hash")
+        owners[hash] = (owners[hash] ?: 0) + 1
+        hash
+    }
+
+    suspend fun removeTorrent(hash: String): Boolean = torrentMutex.withLock {
+        val count = owners[hash] ?: return@withLock false
+        if (count > 1) {
+            owners[hash] = count - 1
+            return@withLock true
+        }
+        owners.remove(hash)
+        removeFromServer(hash)
+    }
+
+    private suspend fun addToServer(link: String, title: String): String = withContext(Dispatchers.IO) {
         val payload = JSONObject().apply {
             put("action", "add")
             put("link", link)
@@ -156,7 +181,7 @@ class TorrServerApiClient(
         }
     }
 
-    suspend fun removeTorrent(hash: String): Boolean = withContext(Dispatchers.IO) {
+    private suspend fun removeFromServer(hash: String): Boolean = withContext(Dispatchers.IO) {
         try {
             val payload = JSONObject().apply {
                 put("action", "rem")

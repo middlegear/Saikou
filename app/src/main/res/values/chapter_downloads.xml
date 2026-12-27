@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chapter_read">Read chapter</string>
+    <string name="download_chapter">Download chapter</string>
+    <string name="read_downloaded_chapter">Read downloaded chapter</string>
+    <string name="chapter_unavailable">Some pages are missing. Download this chapter again.</string>
+</resources>

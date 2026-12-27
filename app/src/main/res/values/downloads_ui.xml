@@ -1,0 +1,19 @@
+<resources>
+    <string name="downloads_running">Downloading</string>
+    <string name="downloads_waiting">Queued</string>
+    <string name="downloads_no_running">No active downloads</string>
+    <string name="downloads_no_waiting">No queued downloads</string>
+    <string name="downloads_saved">Offline library</string>
+    <string name="downloads_empty_anime">No saved episodes</string>
+    <string name="downloads_empty_manga">No saved chapters</string>
+    <string name="downloads_hint_anime">Tap the download icon next to a video quality to save an episode here.</string>
+    <string name="downloads_hint_manga">Tap the download icon beside a chapter to read it offline.</string>
+    <plurals name="offline_episode_unit">
+        <item quantity="one">episode</item>
+        <item quantity="other">episodes</item>
+    </plurals>
+    <plurals name="offline_chapter_unit">
+        <item quantity="one">chapter</item>
+        <item quantity="other">chapters</item>
+    </plurals>
+</resources>

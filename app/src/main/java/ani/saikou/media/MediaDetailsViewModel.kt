@@ -1,5 +1,7 @@
 package ani.saikou.media
 
+import ani.saikou.download.offline
+
 import android.app.Activity
 import android.os.Handler
 import android.os.Looper
@@ -101,6 +103,7 @@ class MediaDetailsViewModel : ViewModel() {
 
     fun setMedia(m: Media) {
         media.postValue(m)
+        if (m.offline) return
         if (m.anime != null) {
             viewModelScope.launch(Dispatchers.IO) {
                 launch { loadTmdbEpisodes(m) }
@@ -364,10 +367,11 @@ class MediaDetailsViewModel : ViewModel() {
         post: Boolean = true
     ): Boolean {
         return tryWithSuspend(true) {
-            chapter.addImages(
-                mangaReadSources?.get(selected.source)?.loadImages(chapter.link)
-                    ?: return@tryWithSuspend false
-            )
+            val images = if (chapter.link.startsWith(ani.saikou.download.OFFLINE_CHAPTER)) {
+                ani.saikou.download.localPages(chapter.link).ifEmpty { return@tryWithSuspend false }
+            } else mangaReadSources?.get(selected.source)?.loadImages(chapter.link)
+                ?: return@tryWithSuspend false
+            chapter.addImages(images)
             if (post) mangaChapter.postValue(chapter)
             true
         } ?: false

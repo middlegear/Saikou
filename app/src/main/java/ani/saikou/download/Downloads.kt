@@ -1,0 +1,282 @@
+package ani.saikou.download
+
+import android.app.Activity
+import android.content.Context
+import androidx.work.*
+import ani.saikou.media.Media
+import ani.saikou.media.anime.Episode
+import ani.saikou.parsers.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.util.UUID
+
+@Serializable
+internal data class Input(val url: String, val headers: Map<String, String>)
+
+@Serializable
+internal data class Stream(val video: Input, val audio: List<Input>, val subtitle: Input?, val hls: Boolean = false)
+
+internal fun VideoExtractor.stream(video: Video): Stream {
+    val sub = subtitles.firstOrNull { it.isDefault }
+        ?: subtitles.firstOrNull { it.language.startsWith("en", true) }
+        ?: subtitles.firstOrNull()
+    return Stream(
+        Input(video.file.url, video.file.headers),
+        audioTracks.map { Input(it.url, it.headers ?: video.file.headers) },
+        sub?.let { Input(it.file.url, video.file.headers.filterKeys { key -> key.equals("Referer", true) } +
+            it.file.headers + it.headers.orEmpty()) },
+        video.format == VideoType.M3U8
+    )
+}
+
+@Serializable
+internal data class Download(
+    val mediaId: Int, val title: String, val adult: Boolean, val number: String,
+    val source: Int, val server: String, val quality: Int?, val index: Int,
+    val link: String?, val extra: Map<String, String>?, val directory: String,
+    val stream: Stream? = null, val id: String = UUID.randomUUID().toString(),
+    val state: String = "Queued",
+    val cover: String? = null,
+    val episodeTitle: String? = null,
+    val score: Int? = null,
+    val releasing: Boolean = false,
+    val manga: Boolean = false,
+    val country: String? = null,
+    val description: String? = null,
+    val seasonNumber: Int? = null,
+    val seasonEpisodeNumber: Int? = null,
+    val thumbnail: Input? = null,
+    val sub: Boolean = false,
+    val dub: Boolean = false,
+    val filler: Boolean = false,
+    val watched: Boolean = false,
+    val pageCount: Int = 0,
+    val bytes: Long = 0,
+    val extension: String = "mkv",
+    val torrentio: Boolean = false
+) {
+    val novel get() = extension == "epub"
+    val tab get() = when {
+        novel -> MediaTypeTab.NOVELS
+        manga -> MediaTypeTab.MANGA
+        else -> MediaTypeTab.ANIME
+    }
+    val file get() = File(directory, if (manga) "$id.pages" else "$id.$extension")
+    val poster get() = File(directory, "$mediaId-cover.jpg")
+    val still get() = File(directory, "$id.jpg")
+    val key get() = Triple(tab, if (novel) title else mediaId.toString(), number)
+    val label get() = if (novel) "EPUB" else if (manga) "Chapter $number" else "Episode $number"
+    val available get() = if (manga) file.isDirectory else file.isFile
+    val partial get() = File(directory, "$id.part")
+    val workspace get() = File(directory, "$id.work")
+    val ready get() = state == "Saved"
+}
+
+private fun String?.metadataText(): String? =
+    this?.trim()?.takeUnless { it.isEmpty() || it.equals("null", ignoreCase = true) }
+
+internal val Download.needsSynopsis: Boolean
+    get() = !manga && !novel && description.metadataText() == null
+
+internal fun Download.withEpisodeDetails(details: Map<String, Episode>): Download {
+    if (manga || details.isEmpty()) return this
+    // The API keys episodes by their integer number. Never round a special such as 1.5.
+    val normalized = number.substringBefore('.').toIntOrNull()
+        ?.takeIf { number.substringAfter('.', "").all { digit -> digit == '0' } }
+    val episode = details[number] ?: normalized?.let { details[it.toString()] } ?: return this
+    return copy(
+        episodeTitle = episode.title.metadataText() ?: episodeTitle,
+        description = episode.desc.metadataText() ?: description,
+        seasonNumber = episode.seasonNumber ?: seasonNumber,
+        seasonEpisodeNumber = episode.seasonEpisodeNumber ?: seasonEpisodeNumber,
+        thumbnail = episode.thumb?.takeIf { it.url.isNotBlank() }?.let { Input(it.url, it.headers) } ?: thumbnail
+    )
+}
+
+internal data class TransferState(val progress: Float = 0f)
+
+internal object Downloads {
+    val items = MutableStateFlow<List<Download>>(emptyList())
+    val transfers = MutableStateFlow<Map<String, TransferState>>(emptyMap())
+    private var loaded = false
+    private lateinit var progress: android.content.SharedPreferences
+    private val cleanup = CoroutineScope(Dispatchers.IO)
+
+    fun checkpoint(id: String) = progress.getFloat(id, 0f)
+
+    @Synchronized
+    fun reportProgress(id: String, fraction: Float, reset: Boolean = false) {
+        if (items.value.none { it.id == id && !it.ready }) return
+        val previous = transfers.value[id]?.progress ?: return
+        val value = if (reset) fraction else maxOf(previous, fraction)
+        if (value == previous) return
+        transfers.update { if (id in it) it + (id to TransferState(value)) else it }
+        if (reset || (previous * 100).toInt() != (value * 100).toInt()) {
+            progress.edit().putFloat(id, value).apply()
+        }
+    }
+
+    private fun discard(item: Download) {
+        progress.edit().remove(item.id).apply()
+        if (item.id in transfers.value) return // The worker cleans up after closing its streams.
+        cleanup.launch { item.clearTemporaryFiles() }
+    }
+
+    fun restore(context: Context) {
+        load(context)
+        if (items.value.any { it.state == "Queued" }) schedule(context, ExistingWorkPolicy.KEEP)
+    }
+
+    @Synchronized
+    fun load(context: Context) {
+        if (loaded) return
+        // Retire the old export grant without touching files already copied out.
+        val folder = context.getSharedPreferences("download_folder", Context.MODE_PRIVATE)
+        folder.getString("tree", null)?.let { tree ->
+            val flags = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            try {
+                context.contentResolver.releasePersistableUriPermission(android.net.Uri.parse(tree), flags)
+            } catch (_: SecurityException) {
+                // The user may already have revoked the grant.
+            }
+            folder.edit().remove("tree").apply()
+        }
+        progress = context.getSharedPreferences("download_progress", Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences("episodes", Context.MODE_PRIVATE)
+        val decoder = Json { ignoreUnknownKeys = true }
+        items.value = prefs.all.values.mapNotNull {
+            runCatching { decoder.decodeFromString<Download>(it as String) }.getOrNull()
+        }.sortedWith(compareBy({ it.title }, { it.number.toDoubleOrNull() }))
+        loaded = true
+    }
+
+    @Synchronized
+    fun cancelQueue(context: Context, series: Download) {
+        val editor = context.getSharedPreferences("episodes", Context.MODE_PRIVATE).edit()
+        items.value = items.value.filterNot {
+            val cancel = it.tab == series.tab && (!series.novel || it.title == series.title) && it.mediaId == series.mediaId && (it.state == "Queued" || it.state == "Paused")
+            if (cancel) {
+                editor.remove(it.id)
+                discard(it)
+            }
+            cancel
+        }
+        editor.apply()
+    }
+
+    @Synchronized
+    fun retry(context: Context, failed: List<Download>) {
+        change(context, add = failed.filter { it in items.value }.map { it.copy(state = "Queued") })
+    }
+
+    @Synchronized
+    fun finish(context: Context, item: Download, enriched: Download, output: File = item.partial) {
+        if (item !in items.value) return
+        if (!enriched.file.exists()) {
+            check((item.manga || output.length() > 0) && output.renameTo(enriched.file))
+        }
+        change(context, item, listOf(enriched.copy(
+            state = "Saved", stream = null, link = null, extra = null, thumbnail = null,
+            pageCount = if (item.manga) item.file.list()?.size ?: 0 else 0,
+            bytes = if (item.manga) item.file.listFiles()?.sumOf { it.length() } ?: 0 else enriched.file.length()
+        )))
+    }
+
+    @Synchronized
+    fun updateMetadata(context: Context, mediaId: Int, details: Map<String, Episode>) {
+        val editor = context.getSharedPreferences("episodes", Context.MODE_PRIVATE).edit()
+        val updated = items.value.map { item ->
+            if (item.mediaId != mediaId || !item.needsSynopsis || !item.ready) return@map item
+            val enriched = item.withEpisodeDetails(details).copy(thumbnail = null)
+            if (enriched != item) editor.putString(item.id, Json.encodeToString(enriched))
+            enriched
+        }
+        editor.apply()
+        items.value = updated
+    }
+
+    @Synchronized
+    fun change(context: Context, old: Download? = null, add: List<Download> = emptyList()) {
+        load(context)
+        if (old != null && old !in items.value) return
+        val editor = context.getSharedPreferences("episodes", Context.MODE_PRIVATE).edit()
+        val before = items.value
+        val list = before.toMutableList()
+        if (old != null) {
+            list.remove(old)
+            editor.remove(old.id)
+        }
+        val replacements = add.filter { it.state == "Queued" }.map { it.key }.toSet()
+        list.removeAll {
+            val retry = !it.ready && it.state != "Queued" && it.key in replacements &&
+                (it.state != "Paused" || add.any { candidate -> candidate.id == it.id })
+            if (retry) editor.remove(it.id)
+            retry
+        }
+        val seen = list.mapTo(mutableSetOf()) { it.key }
+        var queued = false
+        for (item in add) {
+            if (!seen.add(item.key)) continue
+            if (item.state == "Queued") queued = true
+            list.add(item)
+            editor.putString(item.id, Json.encodeToString(item))
+        }
+        editor.apply()
+        items.value = list
+        val retained = list.filterNot { it.ready }.mapTo(hashSetOf()) { it.id }
+        before.filter { !it.ready && it.id !in retained }.forEach(::discard)
+        if (queued) schedule(context, ExistingWorkPolicy.APPEND_OR_REPLACE)
+    }
+
+    private fun schedule(context: Context, policy: ExistingWorkPolicy) {
+        val request = OneTimeWorkRequestBuilder<DownloadWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork("anime-downloads", policy, request)
+    }
+}
+
+internal fun Download.clearTemporaryFiles() {
+    workspace.deleteRecursively()
+    partial.deleteRecursively()
+}
+
+fun downloadEpisode(
+    activity: Activity, media: Media, episode: Episode,
+    extractor: VideoExtractor, video: Video, index: Int
+): String? {
+    val selected = media.selected ?: return "Reopen the server list."
+    val directory = File(activity.filesDir, "episodes").absolutePath
+    val item = Download(media.id, media.userPreferredName, media.isAdult, episode.number,
+        selected.source, extractor.server.name, video.quality, index,
+        episode.link, episode.extra, directory,
+        extractor.stream(video),
+        torrentio = extractor is ani.saikou.parsers.anime.extractors.TorrentioExtractor,
+        cover = media.cover, episodeTitle = episode.title, score = media.meanScore,
+        releasing = media.status == "RELEASING", description = episode.desc,
+        seasonNumber = episode.seasonNumber, seasonEpisodeNumber = episode.seasonEpisodeNumber,
+        thumbnail = episode.thumb?.takeIf { it.url != media.cover }?.let { Input(it.url, it.headers) },
+        sub = episode.isSub, dub = episode.isDub, filler = episode.filler,
+        watched = (episode.number.toFloatOrNull() ?: Float.MAX_VALUE) <= (media.userProgress ?: -1))
+        .withEpisodeDetails(media.anime?.tmdbEpisodes.orEmpty())
+    Downloads.load(activity)
+    val existing = Downloads.items.value.firstOrNull { it.key == item.key }
+    if (existing?.ready == true && existing.available) return "Already saved in Downloads"
+    if (existing?.state == "Paused")
+        return "Paused. Resume this episode in Downloads."
+    if (existing?.state == "Queued" && Downloads.transfers.value.containsKey(existing.id))
+        return "Already downloading"
+    val sameStream = existing != null && !existing.ready && existing.source == item.source &&
+        existing.server == item.server && existing.quality == item.quality && existing.index == index
+    val next = if (sameStream && existing != null) item.copy(id = existing.id, directory = existing.directory) else item
+    Downloads.change(activity, old = existing, add = listOf(next))
+    return null
+}
