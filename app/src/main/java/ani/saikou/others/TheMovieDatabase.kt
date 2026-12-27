@@ -26,15 +26,15 @@ object TheMovieDatabase {
 
     private val authHeaders get() = mapOf("x-api-key" to apiKey)
 
-    private suspend fun fetchMetadata(media: Media): TmdbMetaResponse? =
+    private suspend fun fetchMetadata(mediaId: Int): TmdbMetaResponse? =
         tryWithSuspend {
-            val url = "$hostUrl/api/anilist/anime/${media.id}/meta"
+            val url = "$hostUrl/api/anilist/anime/$mediaId/meta"
             client.get(url, timeout = 20L, headers = authHeaders)
                 .parsed<TmdbMetaResponse>()
         }
 
     suspend fun getTmdbEpisodesDetails(media: Media): Map<String, Episode>? {
-        val result = fetchMetadata(media) ?: return null
+        val result = fetchMetadata(media.id) ?: return null
         val data = result.data ?: return null
 
         media.idTMDB = data.tmdbId.toString()
@@ -47,7 +47,14 @@ object TheMovieDatabase {
 
         preloadArtwork(bestLogo, bestBackdrop)
 
-        val episodes = data.parsedEpisodes ?: return null
+        return data.episodeDetails()
+    }
+
+    suspend fun getEpisodeDetails(mediaId: Int): Map<String, Episode>? =
+        fetchMetadata(mediaId)?.data?.episodeDetails()
+
+    private fun TmdbData.episodeDetails(): Map<String, Episode>? {
+        val episodes = parsedEpisodes ?: return null
 
         return episodes.mapNotNull { ep ->
             val key = ep.episodeNumber?.toString() ?: return@mapNotNull null
