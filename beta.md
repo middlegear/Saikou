@@ -5,8 +5,9 @@
 - **Language preferences** — The player remembers your latest audio and subtitle choices separately, including “None” for subtitles. Both default to English if available.
 
 ### Changes
-- **Subtitles** — AniZone, KickAssAnime and MegaPlay now offer all available subtitle languages.
-- **Chore** — Removed unused fonts.
+- **Subtitles** —Anime extractors  now offer all available subtitle languages.
+- **Misc** — Removed unused fonts.
+- **Graphql** — Aggressive caching invalidated when TTL is reached or mutation to user entry list.
 
 ### Fixes
 - **Playback** — Fixed audio switching to the wrong language when track order changed between episodes.

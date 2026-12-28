@@ -16,12 +16,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlin.String
 
 object TheMovieDatabase {
 
     private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    val hostUrl: String = "https://kenjitsu.vercel.app"
+    val hostUrl:  String = BuildConfig.SERVER_URL
     val apiKey: String = BuildConfig.MY_CUSTOM_API_KEY
 
     private val authHeaders get() = mapOf("x-api-key" to apiKey)

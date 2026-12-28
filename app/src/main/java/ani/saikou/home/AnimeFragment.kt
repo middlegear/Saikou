@@ -14,6 +14,9 @@ import androidx.core.view.marginBottom
 import androidx.core.view.updatePaddingRelative
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.collectLatest
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ConcatAdapter
@@ -92,7 +95,9 @@ class AnimeFragment : Fragment() {
         binding.animeRefresh.setSlingshotDistance(height + 128)
         binding.animeRefresh.setProgressViewEndTarget(false, height + 128)
         binding.animeRefresh.setOnRefreshListener {
-            Refresh.activity[this.hashCode()]!!.postValue(true)
+            val refresh = Refresh.activity[this.hashCode()] ?: return@setOnRefreshListener
+            Anilist.logSwipe("Anime")
+            refresh.postValue(true)
         }
 
         binding.animePageRecyclerView.updatePaddingRelative(bottom = navBarHeight + 160f.px)
@@ -251,6 +256,16 @@ class AnimeFragment : Fragment() {
                 null
             )
             true
+        }
+
+        scope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                model.nextUpdateMs.collectLatest { next ->
+                    if (next == null) return@collectLatest
+                    delay((next - System.currentTimeMillis()).coerceAtLeast(0L))
+                    model.loadUpdated()
+                }
+            }
         }
 
         val live = Refresh.activity.getOrPut(this.hashCode()) { MutableLiveData(false) }

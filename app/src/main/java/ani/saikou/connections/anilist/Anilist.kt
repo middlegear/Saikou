@@ -18,13 +18,12 @@ import java.util.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
-import kotlin.time.Duration.Companion.milliseconds
 
 object Anilist {
     val query: AnilistQueries = AnilistQueries()
@@ -220,88 +219,122 @@ object Anilist {
         return true
     }
 
-    /**
-     * @param cache Minutes to persist a successful response for in [AnilistCache].
-     *   Leave `null` (the default) to skip caching entirely — use this for anything
-     *   that must stay live, e.g. search queries and progress/list-status mutations.
-     *   Pass [AnilistCache.SIX_HOURS_MINUTES] for data that's fine to be a few hours stale
-     *   (media details, static lists, etc.) to cut down on rate-limit hits.
-     */
+    private const val LOG_TAG = "AniListGraphQL"
+    private val requestNumber = java.util.concurrent.atomic.AtomicLong()
+
+    fun logSwipe(screen: String) {
+        Log.d(LOG_TAG, "SWIPE $screen checking cache, no entries invalidated")
+    }
+
+    private val readSlots = kotlinx.coroutines.sync.Semaphore(3)
+    private val retryAt = java.util.concurrent.atomic.AtomicLong()
+
+    /** Cache times are in minutes. Explicit null requests a live read. Writes always bypass Room. */
     suspend inline fun <reified T : Any> executeQuery(
         query: String,
         variables: String = "",
         force: Boolean = false,
         useToken: Boolean = true,
-        show: Boolean = false,
-        cache: Int? = null
+        cache: Int? = AnilistCache.FIVE_MINUTES,
+        mediaId: Int? = null,
+        listDependent: Boolean = false
+    ): T? = execute(query, variables, force, useToken, cache, mediaId, listDependent) { Mapper.parse<T>(it) }
+
+    @PublishedApi
+    internal suspend fun <T : Any> execute(
+        query: String, variables: String, force: Boolean, useToken: Boolean,
+        cache: Int?, mediaId: Int?, listDependent: Boolean, decode: (String) -> T
     ): T? = withContext(Dispatchers.IO) {
         lastErrorMessage = null
-
-        ensureToken()
-
-        val key = AnilistCache.key(query, variables, if (useToken) token else null)
-
-        if (cache != null && cache > 0) {
-            AnilistCache.get(key)?.let { rawJson ->
-                val parsedCache = try {
-                    Mapper.parse<T>(rawJson)
-                } catch (e: Throwable) {
-                    null
-                }
-                if (parsedCache != null) return@withContext parsedCache
-            }
+        val mutation = query.trimStart().startsWith("mutation")
+        val operation = when {
+            mutation -> "Mutation"
+            "MediaListCollection" in query -> "MediaListCollection"
+            "favourites" in query -> "Favourites"
+            "Viewer" in query -> "Viewer"
+            "airingSchedules" in query -> "AiringSchedule"
+            "staffPreview:" in query -> "Metadata"
+            "Page(" in query -> "Page"
+            "Media(" in query -> "Media"
+            else -> "Query"
         }
-
+        val trace = "#" + requestNumber.incrementAndGet() + " $operation"
+        val session = ensureToken()
+        if (session == null && !force) {
+            Log.d(LOG_TAG, "$trace SKIP no session")
+            return@withContext null
+        }
+        val auth = session.takeIf { useToken }
         try {
-            val data = mapOf(
-                "query" to query,
-                "variables" to variables
-            )
-            val headers = mutableMapOf(
-                "Content-Type" to "application/json",
-                "Accept" to "application/json"
-            )
-
-            if (token != null || force) {
-                if (token != null && useToken) {
-                    headers["Authorization"] = "Bearer $token"
-                }
-
-
-                val json = client.post(
-                    "https://graphql.anilist.co/",
-                    headers,
-                    data = data,
-                )
-
-                val statusCode = json.code
-                Log.d("Code", statusCode.toString())
-                if (!json.text.startsWith("{")) {
-                    lastErrorMessage = snackForStatus(statusCode, null)
-                    throw Exception(lastErrorMessage)
-                }
-
-                if (show) println("Response ($statusCode) : ${json.text}")
-
-                if (captureGraphQlErrors(json.text)) {
-                    throw Exception(lastErrorMessage)
-                }
-
-                if (statusCode !in 200..299) {
-                    lastErrorMessage = snackForStatus(statusCode, null)
-                    throw Exception(lastErrorMessage)
-                }
-
-                if (cache != null && cache > 0) {
-                    AnilistCache.put(key, json.text, cache)
-                }
-
-                json.parsed()
-            } else {
-                null
+            if (mutation) {
+                val raw = request(trace, query, variables, auth, true) ?: return@withContext null
+                AnilistCache.invalidate(auth, mediaId)
+                return@withContext decode(raw)
             }
-        } catch (e: Throwable) {
+            if (cache == null || cache <= 0) {
+                return@withContext readSlots.withPermit { request(trace, query, variables, auth, false) }?.let(decode)
+            }
+            val bucket = when {
+                mediaId != null && "staffPreview:" in query -> "metadata-$mediaId"
+                mediaId != null -> "media-$mediaId"
+                listDependent || "MediaListCollection" in query || "favourites" in query || "Viewer" in query -> "lists"
+                "Page(" in query -> "feed"
+                "mediaListEntry" in query || "isFavourite" in query -> "browse"
+                else -> "static"
+            }
+            var parsed: T? = null
+            val raw = AnilistCache.read(query, variables, auth, cache, bucket, trace) {
+                readSlots.withPermit { request(trace, query, variables, auth, false) }?.also {
+                    // Validate before persisting. Other callers decode their own mutable models.
+                    parsed = decode(it)
+                }
+            } ?: return@withContext null
+            if (useToken && token != session) return@withContext null
+            parsed ?: decode(raw)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(LOG_TAG, "$trace FAILED " + e.javaClass.simpleName)
             null
         }
+    }
+
+    private suspend fun request(trace: String, query: String, variables: String, auth: String?, mutation: Boolean): String? {
+        if (!mutation && android.os.SystemClock.elapsedRealtime() < retryAt.get()) {
+            lastErrorMessage = snackForStatus(429, null)
+            Log.d(LOG_TAG, "$trace SKIP rate limit cooldown")
+            throw java.io.IOException("AniList cooldown")
+        }
+        val headers = mutableMapOf("Content-Type" to "application/json", "Accept" to "application/json")
+        if (auth != null) headers["Authorization"] = "Bearer $auth"
+        val started = android.os.SystemClock.elapsedRealtime()
+        Log.d(LOG_TAG, "$trace POST")
+        val response = client.post("https://graphql.anilist.co/", headers,
+            data = mapOf("query" to query, "variables" to variables))
+        val status = response.code
+        val elapsed = android.os.SystemClock.elapsedRealtime() - started
+        val remaining = response.headers["X-RateLimit-Remaining"] ?: "unknown"
+        Log.d(LOG_TAG, "$trace HTTP $status in $elapsed ms remaining=$remaining")
+        if (status == 429) {
+            val seconds = response.headers["Retry-After"]?.toLongOrNull()?.coerceIn(1, 3600) ?: 60L
+            val until = android.os.SystemClock.elapsedRealtime() + seconds * 1000L
+            retryAt.updateAndGet { maxOf(it, until) }
+            Log.d(LOG_TAG, "$trace COOLDOWN $seconds seconds")
+        }
+        val raw = response.text
+        if (status == 429 || status in 500..599) {
+            lastErrorMessage = snackForStatus(status, null)
+            throw java.io.IOException("AniList HTTP $status")
+        }
+        if (captureGraphQlErrors(raw)) {
+            Log.d(LOG_TAG, "$trace GraphQL error")
+            return null
+        }
+        if (raw.trim() == "{\"data\":null}") return null
+        if (status !in 200..299 || !raw.trimStart().startsWith("{")) {
+            lastErrorMessage = snackForStatus(status, null)
+            return null
+        }
+        return raw
     }
 }

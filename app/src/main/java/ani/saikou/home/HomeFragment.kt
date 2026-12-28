@@ -260,7 +260,9 @@ class HomeFragment : Fragment() {
         binding.homeRefresh.setSlingshotDistance(height + 128)
         binding.homeRefresh.setProgressViewEndTarget(false, height + 128)
         binding.homeRefresh.setOnRefreshListener {
-            Refresh.activity[1]!!.postValue(true)
+            val refresh = Refresh.activity[1] ?: return@setOnRefreshListener
+            Anilist.logSwipe("Home")
+            refresh.postValue(true)
         }
 
         binding.homeUserDataProgressBar.visibility = View.VISIBLE

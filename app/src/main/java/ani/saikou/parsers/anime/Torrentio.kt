@@ -31,7 +31,7 @@ class Torrentio : AnimeParser() {
     override val saveName = "Torrentio"
 
     override val isDubAvailableSeparately = false
-    override val hostUrl: String = "https://kenjitsu.vercel.app"
+    override val hostUrl: String = BuildConfig.SERVER_URL
     val apiKey: String = BuildConfig.MY_CUSTOM_API_KEY
 
     override suspend fun autoSearch(mediaObj: Media): ShowResponse {

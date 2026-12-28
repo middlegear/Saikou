@@ -12,7 +12,7 @@ class AnilistMutations {
         val query =
             """mutation (${"$"}animeId: Int,${"$"}mangaId:Int) { ToggleFavourite(animeId:${"$"}animeId,mangaId:${"$"}mangaId){ anime { edges { id } } manga { edges { id } } } }"""
         val variables = if (anime) """{"animeId":"$id"}""" else """{"mangaId":"$id"}"""
-        executeQuery<JsonObject>(query, variables)
+        executeQuery<JsonObject>(query, variables, mediaId = id)
     }
 
     suspend fun editList(
@@ -46,7 +46,7 @@ class AnilistMutations {
             ${if (customList != null) ""","customLists":[${customList.joinToString { "\"$it\"" }}]""" else ""}
             }""".replace("\n", "").replace("""    """, "")
 
-        val response = executeQuery<JsonObject>(query, variables, show = true)
+        val response = executeQuery<JsonObject>(query, variables, mediaId = mediaID)
         if (response != null && status != null) {
             App.context?.refreshSubscriptionDelayed(1L)
         }

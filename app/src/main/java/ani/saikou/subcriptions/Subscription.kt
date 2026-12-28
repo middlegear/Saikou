@@ -83,10 +83,10 @@ class Subscription {
                         MangaSubscriptionManager.refreshIfStale(context, force = forceRefresh) {
                             coroutineScope {
                                 val activeDeferred = async {
-                                    Anilist.query.continueMedia("MANGA", planned = false, cache = null)
+                                    Anilist.query.continueMedia("MANGA", planned = false)
                                 }
                                 val plannedDeferred = async {
-                                    Anilist.query.continueMedia("MANGA", planned = true, cache = null)
+                                    Anilist.query.continueMedia("MANGA", planned = true)
                                 }
                                 (activeDeferred.await() + plannedDeferred.await()).distinctBy { it.id }
                             }

@@ -25,7 +25,6 @@ import ani.saikou.snackString
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import java.util.TimeZone
 import kotlin.system.measureTimeMillis
@@ -36,7 +35,7 @@ class AnilistQueries {
         val response: Query.Viewer?
         measureTimeMillis {
             response =
-                executeQuery("""{Viewer{name options{displayAdultContent}avatar{medium}bannerImage id mediaListOptions{rowOrder animeList{sectionOrder customLists}mangaList{sectionOrder customLists}}statistics{anime{episodesWatched}manga{chaptersRead}}}}""", cache =AnilistCache.ONE_WEEK )
+                executeQuery("""{Viewer{name options{displayAdultContent}avatar{medium}bannerImage id mediaListOptions{rowOrder animeList{sectionOrder customLists}mangaList{sectionOrder customLists}}statistics{anime{episodesWatched}manga{chaptersRead}}}}""", cache = AnilistCache.SIX_HOURS)
         }.also { println("time : $it") }
 
         val user = response?.data?.user
@@ -60,18 +59,18 @@ class AnilistQueries {
     suspend fun getMedia(id: Int, mal: Boolean = false): Media? {
         val response = executeQuery<Query.Media>(
             """{Media(${if (!mal) "id:" else "idMal:"}$id){id idMal status chapters episodes nextAiringEpisode{episode}type meanScore isAdult isFavourite format bannerImage coverImage{large}title{english romaji userPreferred}mediaListEntry{progress private score(format:POINT_100)status}}}""",
-            force = true
+            force = true, mediaId = if (mal) null else id
         )
         val fetchedMedia = response?.data?.media ?: return null
         return Media(fetchedMedia)
     }
 
-    fun mediaDetails(media: Media): Media {
+    suspend fun mediaDetails(media: Media): Media {
         media.cameFromContinue = false
 
 
         val finished = media.status == "FINISHED"
-        val staticTtl: Int? = if (finished) AnilistCache.ONE_WEEK else null
+        val staticTtl = if (finished) AnilistCache.ONE_WEEK else AnilistCache.SIX_HOURS
 
 
         val userFields =
@@ -255,32 +254,13 @@ class AnilistQueries {
             }
         }
 
-        runBlocking {
+        coroutineScope {
             val staticJob = async {
-                var res = executeQuery<Query.Media>(
-                    staticQuery,
-                    force = true,
-                    cache = staticTtl
-                )
-                if (res?.data?.media == null) {
-                    res = executeQuery<Query.Media>(
-                        staticQuery,
-                        force = true,
-                        useToken = false,
-                        cache = staticTtl ?: AnilistCache.SIX_HOURS
-                    )
-                }
-                res
+                executeQuery<Query.Media>(staticQuery, force = true, cache = staticTtl, mediaId = media.id)
             }
-
             val userJob = async {
-                var res = executeQuery<Query.Media>(userQuery, force = true)
-                if (res?.data?.media == null) {
-                    res = executeQuery<Query.Media>(userQuery, force = true, useToken = false)
-                }
-                res
+                executeQuery<Query.Media>(userQuery, force = true, cache = AnilistCache.FIVE_MINUTES, mediaId = media.id)
             }
-
             parseStatic(staticJob.await())
             parseUser(userJob.await())
         }
@@ -291,14 +271,14 @@ class AnilistQueries {
     suspend fun continueMedia(
         type: String,
         planned: Boolean = false,
-        cache: Int? = null
+        cache: Int? = AnilistCache.UNTIL_EDIT
     ): ArrayList<Media> {
         val returnArray = arrayListOf<Media>()
         val map = mutableMapOf<Int, Media>()
-        val statuses = if (!planned) arrayOf("CURRENT", "REPEATING") else arrayOf("PLANNING")
+        val statuses = if (planned) "[PLANNING]" else "[CURRENT, REPEATING]"
 
-        suspend fun fetch(status: String): List<Media> {
-            val query = """ { MediaListCollection(userId: ${Anilist.userid}, type: $type, status: $status , sort: UPDATED_TIME ) { lists { entries { progress private score(format:POINT_100) status media { id idMal type isAdult status chapters episodes nextAiringEpisode {episode} meanScore isFavourite format bannerImage coverImage{large} title { english romaji userPreferred } } } } } } """
+        suspend fun fetch(): List<Media> {
+            val query = """ { MediaListCollection(userId: ${Anilist.userid}, type: $type, status_in: $statuses, sort: UPDATED_TIME ) { lists { entries { progress private score(format:POINT_100) status media { id idMal type isAdult status chapters episodes nextAiringEpisode {episode} meanScore isFavourite format bannerImage coverImage{large} title { english romaji userPreferred } } } } } } """
             val response = executeQuery<Query.MediaListCollection>(query, cache = cache)
 
             val list = mutableListOf<Media>()
@@ -312,10 +292,7 @@ class AnilistQueries {
             return list
         }
 
-        val results = coroutineScope {
-            statuses.map { async { fetch(it) } }.awaitAll()
-        }
-        results.flatten().forEach { map[it.id] = it }
+        fetch().forEach { map[it.id] = it }
 
         val set = loadData<MutableSet<Int>>("continue_$type")
         if (set != null) {
@@ -337,7 +314,7 @@ class AnilistQueries {
 
         suspend fun getNextPage(page: Int): List<Media> {
             val response =
-                executeQuery<Query.User>("""{User(id:${Anilist.userid}){id favourites{${if (anime) "anime" else "manga"}(page:$page){pageInfo{hasNextPage}edges{favouriteOrder node{id idMal isAdult mediaListEntry{ progress private score(format:POINT_100) status } chapters isFavourite format episodes nextAiringEpisode{episode}meanScore isFavourite format startDate{year month day} title{english romaji userPreferred}type status(version:2)bannerImage coverImage{large}}}}}}}""")
+                executeQuery<Query.User>("""{User(id:${Anilist.userid}){id favourites{${if (anime) "anime" else "manga"}(page:$page){pageInfo{hasNextPage}edges{favouriteOrder node{id idMal isAdult mediaListEntry{ progress private score(format:POINT_100) status } chapters isFavourite format episodes nextAiringEpisode{episode}meanScore isFavourite format startDate{year month day} title{english romaji userPreferred}type status(version:2)bannerImage coverImage{large}}}}}}}""", cache = AnilistCache.UNTIL_EDIT)
             val favourites = response?.data?.user?.favourites
             val apiMediaList = if (anime) favourites?.anime else favourites?.manga
             hasNextPage = apiMediaList?.pageInfo?.hasNextPage ?: false
@@ -381,6 +358,7 @@ class AnilistQueries {
             val res =
                 executeQuery<Query.MediaListCollection>(
                     """ { MediaListCollection(userId: ${Anilist.userid}, type: $type, status: PLANNING , sort: MEDIA_POPULARITY_DESC ) { lists { entries { media { id mediaListEntry { progress private score(format:POINT_100) status } idMal type isAdult popularity status(version: 2) chapters episodes nextAiringEpisode {episode} meanScore isFavourite format bannerImage coverImage{large} title { english romaji userPreferred } } } } } } """,
+                    cache = AnilistCache.UNTIL_EDIT
                 )
             res?.data?.mediaListCollection?.lists?.forEach { li ->
                 li.entries?.forEach {
@@ -410,7 +388,7 @@ class AnilistQueries {
         var image = loadData<BannerImage>("banner_$type")
         if (image == null || image.checkTime()) {
             val response =
-                executeQuery<Query.MediaListCollection>("""{ MediaListCollection(userId: ${Anilist.userid}, type: $type, chunk:1,perChunk:25, sort: [SCORE_DESC,UPDATED_TIME_DESC]) { lists { entries{ media { id bannerImage } } } } } """)
+                executeQuery<Query.MediaListCollection>("""{ MediaListCollection(userId: ${Anilist.userid}, type: $type, chunk:1,perChunk:25, sort: [SCORE_DESC,UPDATED_TIME_DESC]) { lists { entries{ media { id bannerImage } } } } } """, cache = AnilistCache.UNTIL_EDIT)
             val random = response?.data?.mediaListCollection?.lists?.mapNotNull {
                 it.entries?.mapNotNull { entry ->
                     val imageUrl = entry.media?.bannerImage
@@ -440,7 +418,9 @@ class AnilistQueries {
         sortOrder: String? = null
     ): MutableMap<String, ArrayList<Media>> {
         val response =
-            executeQuery<Query.MediaListCollection>("""{ MediaListCollection(userId: $userId, type: ${if (anime) "ANIME" else "MANGA"}) { lists { name isCustomList entries { status progress private score(format:POINT_100) updatedAt media { id idMal isAdult type status chapters episodes nextAiringEpisode {episode} bannerImage meanScore isFavourite format coverImage{large} startDate{year month day} title {english romaji userPreferred } } } } user { id mediaListOptions { rowOrder animeList { sectionOrder } mangaList { sectionOrder } } } } }""")
+            executeQuery<Query.MediaListCollection>("""{ MediaListCollection(userId: $userId, type: ${if (anime) "ANIME" else "MANGA"}) { lists { name isCustomList entries { status progress private score(format:POINT_100) updatedAt media { id idMal isAdult type status chapters episodes nextAiringEpisode {episode} bannerImage meanScore isFavourite format coverImage{large} startDate{year month day} title {english romaji userPreferred } } } } user { id mediaListOptions { rowOrder animeList { sectionOrder } mangaList { sectionOrder } } } } }""",
+                cache = if (userId == Anilist.userid) AnilistCache.UNTIL_EDIT else AnilistCache.FIVE_MINUTES
+            )
         val sorted = mutableMapOf<String, ArrayList<Media>>()
         val unsorted = mutableMapOf<String, ArrayList<Media>>()
         val all = arrayListOf<Media>()
@@ -590,7 +570,7 @@ class AnilistQueries {
         season: String? = null,
         id: Int? = null,
         hd: Boolean = false,
-        cache: Int? = null,
+        cache: Int? = AnilistCache.FIVE_MINUTES,
     ): SearchResults? {
         val query = """
 query (${"$"}page: Int = 1, ${"$"}id: Int, ${"$"}type: MediaType, ${"$"}isAdult: Boolean = false, ${"$"}search: String, ${"$"}format: [MediaFormat], ${"$"}status: MediaStatus, ${"$"}countryOfOrigin: CountryCode, ${"$"}source: MediaSource, ${"$"}season: MediaSeason, ${"$"}seasonYear: Int, ${"$"}year: String, ${"$"}onList: Boolean, ${"$"}yearLesser: FuzzyDateInt, ${"$"}yearGreater: FuzzyDateInt, ${"$"}episodeLesser: Int, ${"$"}episodeGreater: Int, ${"$"}durationLesser: Int, ${"$"}durationGreater: Int, ${"$"}chapterLesser: Int, ${"$"}chapterGreater: Int, ${"$"}volumeLesser: Int, ${"$"}volumeGreater: Int, ${"$"}licensedBy: [String], ${"$"}isLicensed: Boolean, ${"$"}genres: [String], ${"$"}excludedGenres: [String], ${"$"}tags: [String], ${"$"}excludedTags: [String], ${"$"}minimumTagRank: Int, ${"$"}sort: [MediaSort] = [POPULARITY_DESC, SCORE_DESC]) {
@@ -679,7 +659,9 @@ query (${"$"}page: Int = 1, ${"$"}id: Int, ${"$"}type: MediaType, ${"$"}isAdult:
             }""".replace("\n", " ").replace("""  """, "")
 
         val response =
-            executeQuery<Query.Page>(query, variables, force = true, cache = cache)?.data?.page
+            executeQuery<Query.Page>(query, variables, force = true,
+                cache = if (!search.isNullOrBlank() && cache != null) AnilistCache.FIVE_MINUTES else cache,
+                listDependent = onList != null)?.data?.page
         if (response?.media != null) {
             val responseArray = arrayListOf<Media>()
             response.media?.forEach { i ->
@@ -727,13 +709,8 @@ query (${"$"}page: Int = 1, ${"$"}id: Int, ${"$"}type: MediaType, ${"$"}isAdult:
         return null
     }
 
-    suspend fun recentlyUpdated(
-        smaller: Boolean = true,
-        greater: Long = 0,
-        lesser: Long = System.currentTimeMillis() / 1000 - 10000
-    ): MutableList<Media>? {
-        suspend fun execute(page: Int = 1): Page? {
-            val query = """{
+    private suspend fun airingPage(page: Int, greater: Long, lesser: Long, cache: Int): Page? {
+        val query = """{
 Page(page:$page,perPage:50) {
     pageInfo {
         hasNextPage
@@ -776,43 +753,71 @@ Page(page:$page,perPage:50) {
     }
 }
         }""".replace("\n", " ").replace("""  """, "")
-            return executeQuery<Query.Page>(query, force = true)?.data?.page
-        }
-        if (smaller) {
-            val response = execute()?.airingSchedules ?: return null
-            val idArr = mutableListOf<Int>()
-            val listOnly = loadData("recently_list_only") ?: false
-            return response.mapNotNull { i ->
-                i.media?.let {
-                    if (!idArr.contains(it.id))
-                        if (!listOnly && (it.countryOfOrigin == "JP" && (if (!Anilist.adult) it.isAdult == false else true)) || (listOnly && it.mediaListEntry != null)) {
-                            idArr.add(it.id)
-                            Media(it)
-                        } else null
-                    else null
+        return executeQuery<Query.Page>(query, force = true, cache = cache)?.data?.page
+    }
+
+    internal data class RecentAnime(val titles: MutableList<Media>, val nextUpdateMs: Long)
+
+    // Keep the GraphQL bounds fixed while
+    // the local cutoff moves, so successive episode releases reuse the same pages.
+    internal suspend fun recentlyUpdated(): RecentAnime? {
+        val releaseDelay = 30 * 60L
+        val window = AnilistCache.SIX_HOURS * 60L
+        val lookback = 72 * 60 * 60L
+        val now = System.currentTimeMillis() / 1000
+        val cutoff = now - releaseDelay
+        val start = cutoff / window * window
+        val end = start + window
+        val listOnly = loadData<Boolean>("recently_list_only") ?: false
+        val titles = mutableListOf<Media>()
+        val seen = mutableSetOf<Int>()
+        var nextUpdate = end + releaseDelay
+        var page = 1
+        do {
+            val result = airingPage(page, start - lookback, end, AnilistCache.SIX_HOURS)
+                ?: return if (page == 1) null else RecentAnime(titles, (now + 300) * 1000)
+            val schedules = result.airingSchedules ?: return null
+            for (schedule in schedules) {
+                val aired = schedule.airingAt?.toLong() ?: continue
+                val media = schedule.media ?: continue
+                if (listOnly) {
+                    if (media.mediaListEntry == null) continue
+                } else if (media.countryOfOrigin != "JP" || (!Anilist.adult && media.isAdult != false)) continue
+                if (aired > cutoff) {
+                    nextUpdate = minOf(nextUpdate, aired + releaseDelay)
+                    continue
                 }
-            }.toMutableList()
-        } else {
-            var i = 1
-            val list = mutableListOf<Media>()
-            var res: Page? = null
-            suspend fun next() {
-                res = execute(i)
-                list.addAll(res?.airingSchedules?.mapNotNull { j ->
-                    j.media?.let {
-                        if (it.countryOfOrigin == "JP" && (if (!Anilist.adult) it.isAdult == false else true)) {
-                            Media(it).apply { relation = "${j.episode},${j.airingAt}" }
-                        } else null
-                    }
-                } ?: listOf())
+                if (aired < cutoff - lookback || !seen.add(media.id)) continue
+                titles.add(Media(media).apply {
+                    schedule.episode?.let { anime?.nextAiringEpisode = it }
+                })
+                nextUpdate = minOf(nextUpdate, aired + releaseDelay + lookback + 1)
+                if (titles.size == 50) break
             }
-            next()
-            while (res?.pageInfo?.hasNextPage == true) {
-                next()
-                i++
+            page++
+            // Only request older pages when the first batch leaves a sparse carousel.
+        } while (titles.size < 20 && schedules.isNotEmpty() && result.pageInfo?.hasNextPage == true)
+        Log.d("AniListGraphQL", "RECENT titles=" + titles.size + " pages=" + (page - 1) +
+            " next local check in " + (nextUpdate - now) + "s")
+        return RecentAnime(titles, nextUpdate * 1000)
+    }
+
+    suspend fun airingCalendar(greater: Long, lesser: Long): MutableList<Media> {
+        val list = mutableListOf<Media>()
+        var page = 1
+        do {
+            val result = airingPage(page++, greater / 300 * 300, lesser / 300 * 300, AnilistCache.FIVE_MINUTES) ?: break
+            val schedules = result.airingSchedules?.takeIf { it.isNotEmpty() } ?: break
+            for (schedule in schedules) {
+                val media = schedule.media ?: continue
+                if (media.countryOfOrigin != "JP" || (!Anilist.adult && media.isAdult != false)) continue
+                val episode = schedule.episode ?: continue
+                val aired = schedule.airingAt ?: continue
+                list.add(Media(media).apply { relation = "$episode,$aired" })
             }
-            return list.reversed().toMutableList()
-        }
+        } while (result.pageInfo?.hasNextPage == true)
+        list.reverse()
+        return list
     }
 
     suspend fun getCharacterDetails(character: Character): Character {
@@ -1075,7 +1080,7 @@ query (${'$'}userId: Int) {
         val response = Anilist.executeQuery<Query.MediaListCollection>(
             query = query,
             variables = variables,
-            cache = null
+            cache = AnilistCache.FIVE_MINUTES
         ) ?: return emptyList()
 
         val nowSeconds = System.currentTimeMillis() / 1000

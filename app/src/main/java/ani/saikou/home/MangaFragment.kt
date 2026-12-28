@@ -84,7 +84,9 @@ class MangaFragment : Fragment() {
         binding.mangaRefresh.setSlingshotDistance(height + 128)
         binding.mangaRefresh.setProgressViewEndTarget(false, height + 128)
         binding.mangaRefresh.setOnRefreshListener {
-            Refresh.activity[this.hashCode()]!!.postValue(true)
+            val refresh = Refresh.activity[this.hashCode()] ?: return@setOnRefreshListener
+            Anilist.logSwipe("Manga")
+            refresh.postValue(true)
         }
 
         binding.mangaPageRecyclerView.updatePaddingRelative(bottom = navBarHeight + 160f.px)

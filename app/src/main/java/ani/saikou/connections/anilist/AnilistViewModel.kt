@@ -15,6 +15,8 @@ import ani.saikou.snackString
 import ani.saikou.subcriptions.Subscription
 import ani.saikou.tryWithSuspend
 import ani.saikou.updater.AppUpdater
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -108,15 +110,20 @@ class AnilistAnimeViewModel : ViewModel() {
                 season = season,
                 seasonYear = year,
                 hd = true,
-                cache = AnilistCache.TWELVE_HOURS
+                cache = AnilistCache.SIX_HOURS
             )?.results
         )
     }
 
     private val updated: MutableLiveData<MutableList<Media>> = MutableLiveData(null)
     fun getUpdated(): LiveData<MutableList<Media>> = updated
+    private val nextUpdate = MutableStateFlow<Long?>(null)
+    val nextUpdateMs = nextUpdate.asStateFlow()
+
     suspend fun loadUpdated() = withContext(Dispatchers.IO) {
-        updated.postValue(Anilist.query.recentlyUpdated())
+        val recent = Anilist.query.recentlyUpdated()
+        if (recent != null) updated.postValue(recent.titles)
+        nextUpdate.value = recent?.nextUpdateMs ?: (System.currentTimeMillis() + 300_000L)
     }
 
     private val animePopular = MutableLiveData<SearchResults?>(null)
@@ -176,7 +183,7 @@ class AnilistMangaViewModel : ViewModel() {
                 perPage = 10,
                 sort = Anilist.sortBy[2],
                 hd = true,
-                cache = AnilistCache.TWENTY_FOUR_HOURS
+                cache = AnilistCache.SIX_HOURS
             )?.results
         )
     }
@@ -190,7 +197,7 @@ class AnilistMangaViewModel : ViewModel() {
                 perPage = 10,
                 sort = Anilist.sortBy[0],
                 format = "MANGA",
-                cache = AnilistCache.ONE_WEEK
+                cache = AnilistCache.SIX_HOURS
             )?.results
         )
     }
