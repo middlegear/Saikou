@@ -19,7 +19,9 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import ani.saikou.compose.SaikouTheme
 import ani.saikou.media.Media
 import ani.saikou.media.anime.Anime
@@ -27,6 +29,10 @@ import ani.saikou.media.anime.Episode
 import ani.saikou.media.anime.mpv.MediaBridge
 import ani.saikou.media.anime.mpv.PlayerActivity
 import ani.saikou.parsers.*
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -34,9 +40,21 @@ class DownloadsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         initActivity(this)
-        Downloads.restore(this)
-        val settings = loadData<UserInterfaceSettings>("ui_settings", toast = false) ?: UserInterfaceSettings()
-        val motion = DownloadMotion(if (settings.layoutAnimations) settings.animationSpeed else 0f)
+        lifecycleScope.launch(Dispatchers.IO) {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                Downloads.restore(applicationContext)
+            }
+        }
+        lifecycleScope.launch {
+            val settings = withContext(Dispatchers.IO) {
+                Downloads.load(applicationContext)
+                loadData<UserInterfaceSettings>("ui_settings", this@DownloadsActivity, false) ?: UserInterfaceSettings()
+            }
+            showLibrary(savedInstanceState, DownloadMotion(if (settings.layoutAnimations) settings.animationSpeed else 0f))
+        }
+    }
+
+    private fun showLibrary(savedInstanceState: Bundle?, motion: DownloadMotion) {
         setContent {
             SaikouTheme {
                 CompositionLocalProvider(LocalDownloadMotion provides motion) {
@@ -63,46 +81,100 @@ class DownloadsActivity : AppCompatActivity() {
         resumeCount++
     }
 
+    private data class LibraryData(
+        val saved: Map<Pair<Boolean, Int>, List<Download>>,
+        val anime: List<OfflineMediaItem>,
+        val manga: List<OfflineMediaItem>,
+        val books: List<Download>,
+        val sizes: Map<String, String>,
+        val totals: Map<Pair<Boolean, Int>, String>,
+        val total: String?
+    )
+
+    private fun prepareLibrary(library: List<Download>): LibraryData {
+        val ready = library.filter { it.ready }
+        val saved = ready.filterNot { it.novel }.groupBy { it.manga to it.mediaId }
+            .mapValues { (_, items) -> items.sortedBy { it.number.toDoubleOrNull() } }
+        val posters = saved.values.map { show ->
+            val info = show.first()
+            val poster = info.poster.takeIf { it.isFile }
+            OfflineMediaItem(
+                id = info.mediaId, title = info.title,
+                savedCount = show.size,
+                rating = info.score?.let { (it / 10.0).toString() }.orEmpty(),
+                coverVersion = poster?.lastModified(),
+                coverPath = poster?.path ?: show.firstNotNullOfOrNull { it.cover }.orEmpty(),
+                manga = info.manga,
+                isReleasing = info.releasing
+            )
+        }
+        val bytes = ready.associate { it.id to (it.bytes.takeIf { size -> size > 0 } ?: it.file.length()) }
+        val sizes = bytes.mapValues { android.text.format.Formatter.formatFileSize(this, it.value) }
+        val total = if (ready.isEmpty()) null else android.text.format.Formatter.formatFileSize(this, bytes.values.sum())
+        val totals = saved.mapValues { (_, entries) ->
+            android.text.format.Formatter.formatFileSize(this, entries.sumOf { bytes.getValue(it.id) })
+        }
+        return LibraryData(saved, posters.filterNot { it.manga }, posters.filter { it.manga },
+            ready.filter { it.novel }, sizes, totals, total)
+    }
+
+    private data class QueueData(
+        val pending: Map<String, Download>,
+        val groups: Map<Pair<MediaTypeTab, Boolean>, DownloadGroup>
+    )
+
+    private fun prepareQueue(library: List<Download>, transfers: Map<String, TransferState>, failureId: String?): QueueData {
+        val pending = library.filterNot { it.ready }.sortedWith(
+            compareBy<Download> { it.id != failureId }.thenBy { it.id !in transfers }
+        )
+        val queue = pending.map { item ->
+            val running = item.id in transfers && item.state == "Queued"
+            val held = item.state == "Paused"
+            val progress = transfers[item.id]?.progress ?: Downloads.checkpoint(item.id)
+            val failed = item.failed
+            val status = when {
+                held -> "Paused"
+                running -> "Downloading"
+                item.state == "Queued" -> "Waiting"
+                else -> item.state
+            }
+            ActiveDownloadItem(item.id, if (item.novel) item.number else item.title, item.label, status,
+                progress, item.cover.orEmpty(), held, failed, running, item.tab)
+        }
+        val byId = pending.associateBy { it.id }
+        val groups = queue.groupBy { it.tab to it.active }.mapValues { (_, rows) ->
+            val items = rows.map { byId.getValue(it.id) }
+            val cancellable = items.filter { it.state == "Queued" || it.state == "Paused" }
+            fun series(item: Download) = item.mediaId to item.title.takeIf { item.novel }
+            val counts = cancellable.groupingBy(::series).eachCount()
+            DownloadGroup(rows, items.filter { it.failed },
+                cancellable.firstOrNull { counts.getValue(series(it)) > 1 })
+        }
+        return QueueData(byId, groups)
+    }
+
     @Composable
     private fun Library() {
         val library by Downloads.items.collectAsState()
-        val transfers by Downloads.transfers.collectAsState()
         var removal by remember { mutableStateOf<Download?>(null) }
         var cancelShow by remember { mutableStateOf<Download?>(null) }
         val context = this
         var selectedShow by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) }
         var manga by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-        val saved = remember(library) { library.filter { it.ready && !it.novel }.groupBy { it.manga to it.mediaId } }
-        val pending = library.filterNot { it.ready }.sortedBy { it.id !in transfers }
-        val posters = remember(saved) {
-            saved.values.map { show ->
-                val info = show.first()
-                OfflineMediaItem(
-                    id = info.mediaId, title = info.title,
-                    savedCount = show.size,
-                    rating = info.score?.let { (it / 10.0).toString() }.orEmpty(),
-                    coverPath = info.poster.takeIf { it.isFile }?.path ?: show.firstNotNullOfOrNull { it.cover }.orEmpty(),
-                    manga = info.manga,
-                    isReleasing = info.releasing
-                )
+        val failureId = intent.getStringExtra(DownloadFailureNotifications.ITEM_ID)
+        val data by produceState<LibraryData?>(null, library, resumeCount) {
+            value = withContext(Dispatchers.IO) { prepareLibrary(library) }
+        }
+        val queueData by produceState<QueueData?>(null, library, failureId) {
+            Downloads.transfers.distinctUntilChangedBy { it.keys }.collect { transfers ->
+                value = withContext(Dispatchers.IO) { prepareQueue(library, transfers, failureId) }
             }
         }
-        val queue = pending.map { item ->
-            val transfer = transfers[item.id]
-            val running = transfer != null && item.state == "Queued"
-            val held = item.state == "Paused"
-            val progress = transfer?.progress ?: Downloads.checkpoint(item.id)
-            val failed = item.state != "Queued" && !held
-            val status = when {
-                held -> "Paused"
-                running && progress >= 1f -> "Saving"
-                running -> "Downloading"
-                item.state == "Queued" -> "Waiting"
-                else -> item.state
-            }
-            ActiveDownloadItem(item.id, if (item.novel) item.number else item.title, "${item.label} · $status",
-                progress, item.cover.orEmpty(), held, failed, running, item.tab)
-        }
+        val prepared = data ?: return
+        val (pending, queue) = queueData ?: return
+        val failure = pending[failureId]?.takeIf { it.failed }
+        val headerSubtitle = listOfNotNull(prepared.total,
+            pending.size.takeIf { it > 0 }?.let { "$it in queue" }).joinToString(" \u00b7 ").ifBlank { null }
         val libraryState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
         val motion = LocalDownloadMotion.current
         BackHandler(enabled = selectedShow != null) { selectedShow = null }
@@ -113,56 +185,74 @@ class DownloadsActivity : AppCompatActivity() {
         ) { showId ->
             if (showId == null) libraryState.SaveableStateProvider("library") {
                 ani.saikou.download.ui.DownloadsScreen(
-                    animeItems = posters.filterNot { it.manga }, mangaItems = posters.filter { it.manga },
-                    books = library.filter { it.ready && it.novel },
+                    animeItems = prepared.anime, mangaItems = prepared.manga,
+                    books = prepared.books, sizes = prepared.sizes,
                     onDeleteBook = { removal = it },
                     onOpenBook = { book ->
-                        val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".provider", book.file)
-                        startActivity(Intent(context, ani.saikou.media.novel.novelreader.NovelReaderActivity::class.java)
-                            .setAction(Intent.ACTION_VIEW).setDataAndType(uri, "application/epub+zip")
-                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                        openBook(book)
                     },
-                    startManga = intent.getBooleanExtra("manga", false), activeDownloads = queue,
+                    startTab = failure?.tab ?: if (intent.getBooleanExtra("manga", false)) MediaTypeTab.MANGA else MediaTypeTab.ANIME,
+                    startQueued = failure != null, activeDownloads = queue,
+                    librarySubtitle = headerSubtitle,
                     onBackClick = ::finish,
                     onMediaClick = { manga = it.manga; selectedShow = it.id },
-                    queueActions = { ids ->
-                        val tabItems = pending.filter { it.id in ids }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            val failed = tabItems.filter { it.state !in listOf("Queued", "Paused") }
-                            if (failed.isNotEmpty()) TextButton(onClick = { Downloads.retry(context, failed) }) {
-                                Text("Retry failed")
-                            }
-                            val first = tabItems.firstOrNull { it.state in listOf("Queued", "Paused") }
-                            if (first != null) TextButton(onClick = { cancelShow = first }) {
-                                Text("Cancel series")
+                    queueActions = { group ->
+                        val failed = group.failed
+                        val first = group.cancelSeries
+                        if (failed.isNotEmpty() || first != null) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (failed.isNotEmpty()) {
+                                    TextButton(
+                                        onClick = { lifecycleScope.launch(Dispatchers.IO) { Downloads.retry(context, failed) } },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(getString(ani.saikou.R.string.downloads_retry_failed))
+                                    }
+                                }
+                                if (first != null) {
+                                    TextButton(
+                                        onClick = { cancelShow = first },
+                                        colors = ButtonDefaults.textButtonColors(
+                                            contentColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(getString(ani.saikou.R.string.downloads_cancel_series))
+                                    }
+                                }
                             }
                         }
                     },
                     onTogglePause = { id ->
-                        pending.find { it.id == id }?.let { item ->
+                        pending[id]?.let { item ->
                             when {
-                                item.state == "Queued" -> Downloads.change(context, item, listOf(item.copy(state = "Paused")))
-                                else -> Downloads.retry(context, listOf(item))
+                                item.state == "Queued" -> lifecycleScope.launch(Dispatchers.IO) { Downloads.change(context, item, listOf(item.copy(state = "Paused"))) }
+                                else -> lifecycleScope.launch(Dispatchers.IO) { Downloads.retry(context, listOf(item)) }
                             }
                         }
                     },
                     onCancelDownload = { id ->
-                        pending.find { it.id == id }?.let { Downloads.change(context, it) }
+                        pending[id]?.let { lifecycleScope.launch(Dispatchers.IO) { Downloads.change(context, it) } }
                     }
                 )
             } else {
                 val id = showId
-                val show = saved[manga to id].orEmpty().sortedBy { it.number.toDoubleOrNull() }
+                val show = prepared.saved[manga to id].orEmpty()
                 LaunchedEffect(id, manga, resumeCount) {
-                    if (show.any { it.needsEpisodeMetadata } && ani.saikou.isOnline(context)) {
-                        withContext(Dispatchers.IO) {
+                    withContext(Dispatchers.IO) {
+                        if (show.any { it.needsEpisodeMetadata } && ani.saikou.isOnline(context)) {
                             val details = ani.saikou.others.TheMovieDatabase.getEpisodeDetails(id)
                             if (!details.isNullOrEmpty()) Downloads.updateMetadata(context, id, details)
                         }
                     }
                 }
                 if (show.isEmpty()) LaunchedEffect(id) { selectedShow = null }
-                else OfflineEpisodes(show, onBack = { selectedShow = null },
+                else OfflineEpisodes(show, prepared.sizes, prepared.totals.getValue(manga to id), onBack = { selectedShow = null },
                     onOpen = { play(it, show) }, onDelete = { removal = it }, resumeCount = resumeCount)
             }
         }
@@ -172,30 +262,28 @@ class DownloadsActivity : AppCompatActivity() {
                 text = { Text("Saved episodes will stay on this device.") },
                 dismissButton = { TextButton(onClick = { cancelShow = null }) { Text("Keep downloading") } },
                 confirmButton = { TextButton(onClick = {
-                    Downloads.cancelQueue(context, item)
+                    lifecycleScope.launch(Dispatchers.IO) { Downloads.cancelQueue(context, item) }
                     cancelShow = null
                 }) { Text("Cancel all") } })
         }
         removal?.let { item ->
             AlertDialog(onDismissRequest = { removal = null },
-                title = {
-                    Text(when {
-                        item.manga -> "Delete this chapter?"
-                        item.novel -> "Delete this book?"
-                        else -> "Delete this episode?"
-                    })
-                },
+                title = { Text(getString(item.deleteQuestion)) },
                 dismissButton = { TextButton(onClick = { removal = null }) { Text("Cancel") } },
                 confirmButton = { TextButton(onClick = {
-                    val current = library.find { it.id == item.id }
-                    if (current != null && (!item.file.exists() || (if (item.manga) item.file.deleteRecursively() else item.file.delete()))) {
-                        item.still.delete()
-                        Downloads.change(context, current)
-                        if (Downloads.items.value.none { it.poster == item.poster }) item.poster.delete()
-                    } else android.widget.Toast.makeText(context, "Could not delete file", android.widget.Toast.LENGTH_SHORT).show()
+                    lifecycleScope.launch(Dispatchers.IO) { Downloads.deleteSaved(context, item) }
                     removal = null
                 }) { Text("Delete") } })
         }
+    }
+
+    private fun openBook(book: Download) = lifecycleScope.launch {
+        val uri = withContext(Dispatchers.IO) {
+            androidx.core.content.FileProvider.getUriForFile(this@DownloadsActivity, "$packageName.provider", book.file)
+        }
+        startActivity(Intent(this@DownloadsActivity, ani.saikou.media.novel.novelreader.NovelReaderActivity::class.java)
+            .setAction(Intent.ACTION_VIEW).setDataAndType(uri, "application/epub+zip")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
     }
 
     private fun play(item: Download, show: List<Download>) {
@@ -204,20 +292,24 @@ class DownloadsActivity : AppCompatActivity() {
                 .putExtra("offlineChapter", item.id))
             return
         }
-        val episodes = show.filter { it.ready && it.file.isFile }.sortedBy { it.number.toDoubleOrNull() }
-            .associateTo(linkedMapOf()) {
-                val local = LocalExtractor(it.file.absolutePath)
-                it.number to Episode(it.number, title = it.episodeTitle, desc = it.description, selectedExtractor = local.server.name,
-                    thumb = ani.saikou.FileUrl[it.remoteThumbnail?.url],
-                    seasonNumber = it.seasonNumber, seasonEpisodeNumber = it.seasonEpisodeNumber,
-                    extractors = mutableListOf(local), allStreams = true)
+        lifecycleScope.launch {
+            val episodes = withContext(Dispatchers.IO) {
+                show.filter { it.ready && it.file.isFile }
+                    .associateTo(linkedMapOf()) {
+                        val local = LocalExtractor(it.file.absolutePath)
+                        it.number to Episode(it.number, title = it.episodeTitle, desc = it.description, selectedExtractor = local.server.name,
+                            thumb = ani.saikou.FileUrl[it.remoteThumbnail?.url],
+                            seasonNumber = it.seasonNumber, seasonEpisodeNumber = it.seasonEpisodeNumber,
+                            extractors = mutableListOf(local), allStreams = true)
+                    }
             }
-        if (item.number !in episodes) return
-        MediaBridge.setMedia(Media(id = item.mediaId, name = item.title, nameRomaji = item.title,
-            userPreferredName = item.title, cover = item.cover, banner = item.banner, isAdult = item.adult,
-            shareLink = item.shareLink,
-            anime = Anime(selectedEpisode = item.number, episodes = episodes, totalEpisodes = item.totalEpisodes)))
-        startActivity(Intent(this, PlayerActivity::class.java))
+            if (item.number !in episodes) return@launch
+            MediaBridge.setMedia(Media(id = item.mediaId, name = item.title, nameRomaji = item.title,
+                userPreferredName = item.title, cover = item.cover, banner = item.banner, isAdult = item.adult,
+                shareLink = item.shareLink,
+                anime = Anime(selectedEpisode = item.number, episodes = episodes, totalEpisodes = item.totalEpisodes)))
+            startActivity(Intent(this@DownloadsActivity, PlayerActivity::class.java))
+        }
     }
 }
 

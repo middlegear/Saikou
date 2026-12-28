@@ -122,7 +122,7 @@ fun <T> loadData(
 ): T? {
     val a = context ?: currContext()
     try {
-        if (a?.fileList() != null && fileName in a.fileList()) {
+        if (a != null && a.getFileStreamPath(fileName).isFile) {
             val fileIS: FileInputStream = a.openFileInput(fileName)
             val objIS = ObjectInputStream(fileIS)
             val data = objIS.readObject() as T

@@ -249,57 +249,20 @@ class MediaDetailsViewModel : ViewModel() {
     private var episode = MutableLiveData<Episode?>(null)
     fun getEpisode(): LiveData<Episode?> = episode
 
-    suspend fun loadEpisodeVideos(ep: Episode, i: Int, post: Boolean = true) {
+    // Loading candidates must not notify the player before the selector chooses a release.
+    suspend fun loadEpisodeVideos(ep: Episode, i: Int) {
         val link = ep.link ?: return
-        if (!post) return
-
-        if (!ep.allStreams || ep.extractors.isNullOrEmpty()) {
-            val list = mutableListOf<VideoExtractor>()
-            ep.extractors = list
-            watchSources?.get(i)?.apply {
-                if (!allowsPreloading && !post) return@apply
-                loadByVideoServers(link, ep.extra) {
-                    if (it.videos.isNotEmpty()) {
-                        list.add(it)
-                        ep.extractorCallback?.invoke(it)
-                    }
-                }
-                ep.extractorCallback = null
-                if (list.isNotEmpty())
-                    ep.allStreams = true
+        if (ep.allStreams && !ep.extractors.isNullOrEmpty()) return
+        val list = java.util.Collections.synchronizedList(mutableListOf<VideoExtractor>())
+        ep.extractors = list
+        watchSources?.get(i)?.loadByVideoServers(link, ep.extra) { extractor ->
+            if (extractor.videos.isNotEmpty()) {
+                list.add(extractor)
+                ep.extractorCallback?.invoke(extractor)
             }
         }
-
-        if (post) {
-            episode.postValue(ep)
-            MainScope().launch(Dispatchers.Main) {
-                episode.value = null
-            }
-        }
-    }
-
-    suspend fun loadEpisodeSingleVideo(
-        ep: Episode,
-        selected: Selected,
-        post: Boolean = true
-    ): Boolean {
-        if (ep.extractors.isNullOrEmpty()) {
-            val server = selected.server ?: return false
-            val link = ep.link ?: return false
-
-            ep.extractors = mutableListOf(watchSources?.get(selected.source)?.let {
-                if (!post && !it.allowsPreloading) null
-                else it.loadSingleVideoServer(server, link, ep.extra, post)
-            } ?: return false)
-            ep.allStreams = false
-        }
-        if (post) {
-            episode.postValue(ep)
-            MainScope().launch(Dispatchers.Main) {
-                episode.value = null
-            }
-        }
-        return true
+        ep.extractorCallback = null
+        ep.allStreams = list.isNotEmpty()
     }
 
     fun setEpisode(ep: Episode?, who: String) {
@@ -316,7 +279,8 @@ class MediaDetailsViewModel : ViewModel() {
         i: String,
         manager: FragmentManager,
         launch: Boolean = true,
-        prevEp: String? = null
+        prevEp: String? = null,
+        chooseServer: Boolean = false
     ) {
         Handler(Looper.getMainLooper()).post {
             if (manager.findFragmentByTag("dialog") == null && !manager.isDestroyed) {
@@ -328,7 +292,7 @@ class MediaDetailsViewModel : ViewModel() {
                 }
                 media.selected = this.loadSelected(media)
                 val selector =
-                    SelectorDialogFragment.newInstance(media.selected!!.server, launch, prevEp)
+                    SelectorDialogFragment.newInstance(if (chooseServer) null else media.selected!!.server, launch, prevEp)
                 selector.show(manager, "dialog")
             }
         }

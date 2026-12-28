@@ -2,6 +2,8 @@ package ani.saikou.download
 
 import android.app.Activity
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.work.*
 import ani.saikou.R
 import ani.saikou.toast
@@ -9,7 +11,13 @@ import ani.saikou.media.Media
 import ani.saikou.media.anime.Episode
 import ani.saikou.parsers.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -79,7 +87,8 @@ internal data class Download(
     val torrentio: Boolean = false,
     val banner: String? = null,
     val shareLink: String? = null,
-    val totalEpisodes: Int? = null
+    val totalEpisodes: Int? = null,
+    val torrentHash: String? = null
 ) {
     val novel get() = extension == "epub"
     val tab get() = when {
@@ -96,6 +105,14 @@ internal data class Download(
     val partial get() = File(directory, "$id.part")
     val workspace get() = File(directory, "$id.work")
     val ready get() = state == "Saved"
+    val failed get() = !ready && state != "Paused" && state != "Queued"
+}
+
+internal fun String.torrentInfoHash(): String? {
+    if (!startsWith("magnet:?", true)) return null
+    return substringAfter('?').splitToSequence('&')
+        .firstOrNull { it.startsWith("xt=urn:btih:", true) }
+        ?.substringAfterLast(':')?.lowercase()?.takeIf { it.isNotBlank() }
 }
 
 private fun String?.metadataText(): String? =
@@ -128,7 +145,7 @@ internal fun Download.withEpisodeDetails(details: Map<String, Episode>): Downloa
     )
 }
 
-internal data class TransferState(val progress: Float = 0f)
+internal data class TransferState(val progress: Float, val manga: Boolean)
 
 internal object Downloads {
     val items = MutableStateFlow<List<Download>>(emptyList())
@@ -145,7 +162,7 @@ internal object Downloads {
         val previous = transfers.value[id]?.progress ?: return
         val value = if (reset) fraction else maxOf(previous, fraction)
         if (value == previous) return
-        transfers.update { if (id in it) it + (id to TransferState(value)) else it }
+        transfers.update { if (id in it) it + (id to it.getValue(id).copy(progress = value)) else it }
         if (reset || (previous * 100).toInt() != (value * 100).toInt()) {
             progress.edit().putFloat(id, value).apply()
         }
@@ -157,9 +174,32 @@ internal object Downloads {
         cleanup.launch { item.clearTemporaryFiles() }
     }
 
-    fun restore(context: Context) {
+    // A replacement worker must wait for the old worker to close its files.
+    val workerLock = Mutex()
+
+    suspend fun restore(context: Context) {
         load(context)
-        if (items.value.any { it.state == "Queued" }) schedule(context, ExistingWorkPolicy.KEEP)
+        val network = context.getSystemService(ConnectivityManager::class.java)
+        combine(items, transfers.distinctUntilChangedBy { it.keys }) { queue, active ->
+            active.isEmpty() && queue.any { it.state == "Queued" }
+        }.distinctUntilChanged().collectLatest { idle ->
+            if (!idle) return@collectLatest
+            if (!workerLock.isLocked) schedule(context, ExistingWorkPolicy.KEEP)
+            // KEEP may retain an unfinished work chain after process death. Give normal
+            // scheduling a chance, then recover once per idle period while foregrounded.
+            delay(10_000)
+            val capabilities = network.getNetworkCapabilities(network.activeNetwork)
+            if (capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) != true ||
+                !workerLock.tryLock()) return@collectLatest
+            try {
+                if (transfers.value.isEmpty() && items.value.any { it.state == "Queued" }) {
+                    android.util.Log.i("SaikouDownloads", "Re-scheduling idle download queue")
+                    schedule(context, ExistingWorkPolicy.REPLACE)
+                }
+            } finally {
+                workerLock.unlock()
+            }
+        }
     }
 
     @Synchronized
@@ -212,6 +252,7 @@ internal object Downloads {
             check((item.manga || output.length() > 0) && output.renameTo(enriched.file))
         }
         change(context, item, listOf(enriched.copy(
+            torrentHash = item.torrentHash ?: item.stream?.video?.url?.torrentInfoHash(),
             state = "Saved", stream = null, link = null, extra = null, thumbnail = enriched.remoteThumbnail,
             pageCount = if (item.manga) item.file.list()?.size ?: 0 else 0,
             bytes = if (item.manga) item.file.listFiles()?.sumOf { it.length() } ?: 0 else enriched.file.length()
@@ -233,8 +274,23 @@ internal object Downloads {
         items.value = updated
     }
 
-    fun enqueue(context: Context, item: Download, previous: Download? = null) {
-        if (change(context, previous, listOf(item))) toast(context.getString(R.string.starting_download))
+    @Synchronized
+    fun deleteSaved(context: Context, item: Download) {
+        val current = items.value.find { it.id == item.id && it.ready } ?: return
+        val file = current.file
+        if (file.exists() && !(if (current.manga) file.deleteRecursively() else file.delete())) {
+            toast(context.getString(R.string.delete_download_error))
+            return
+        }
+        current.still.delete()
+        change(context, current)
+        if (items.value.none { it.poster == current.poster }) current.poster.delete()
+    }
+
+    fun enqueue(context: Context, item: Download, previous: Download? = null): Boolean {
+        if (!change(context, previous, listOf(item))) return false
+        toast(context.getString(R.string.starting_download))
+        return true
     }
 
     @Synchronized
@@ -265,6 +321,10 @@ internal object Downloads {
         }
         editor.apply()
         items.value = list
+        // Notify only committed transitions. A stale worker may finish after a pause or cancellation.
+        val failures = list.filter { it.failed }.associateBy { it.id }
+        before.filter { it.failed && it.id !in failures }.forEach { DownloadFailureNotifications.clear(context, it) }
+        add.filter { it.failed && failures[it.id] === it }.forEach { DownloadFailureNotifications.show(context, it) }
         val retained = list.filterNot { it.ready }.mapTo(hashSetOf()) { it.id }
         before.filter { !it.ready && it.id !in retained }.forEach(::discard)
         if (queued) schedule(context, ExistingWorkPolicy.APPEND_OR_REPLACE)
@@ -293,7 +353,7 @@ fun downloadEpisode(
     val item = Download(media.id, media.userPreferredName, media.isAdult, episode.number,
         selected.source, extractor.server.name, video.quality, index,
         episode.link, episode.extra, directory,
-        extractor.stream(video),
+        extractor.stream(video), torrentHash = video.file.url.torrentInfoHash(),
         torrentio = extractor is ani.saikou.parsers.anime.extractors.TorrentioExtractor,
         cover = media.cover, episodeTitle = episode.title, score = media.meanScore,
         banner = media.banner, shareLink = media.shareLink, totalEpisodes = media.anime?.totalEpisodes,
@@ -305,11 +365,10 @@ fun downloadEpisode(
         .withEpisodeDetails(media.anime?.tmdbEpisodes.orEmpty())
     Downloads.load(activity)
     val existing = Downloads.items.value.firstOrNull { it.key == item.key }
-    if (existing?.ready == true && existing.available) return "Already saved in Downloads"
+    if (existing?.ready == true && existing.available) return null
     if (existing?.state == "Paused")
         return "Paused. Resume this episode in Downloads."
-    if (existing?.state == "Queued" && Downloads.transfers.value.containsKey(existing.id))
-        return "Already downloading"
+    if (existing?.state == "Queued") return null
     val sameStream = existing != null && !existing.ready && existing.source == item.source &&
         existing.server == item.server && existing.quality == item.quality && existing.index == index
     val next = if (sameStream && existing != null) item.copy(id = existing.id, directory = existing.directory) else item

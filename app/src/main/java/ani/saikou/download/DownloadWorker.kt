@@ -62,31 +62,45 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
     private val metadataLock = Mutex()
     private val metadata = mutableMapOf<Int, Map<String, ani.saikou.media.anime.Episode>>()
 
-    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+    override suspend fun doWork(): Result = Downloads.workerLock.withLock { runQueue() }
+
+    private suspend fun runQueue(): Result = withContext(Dispatchers.IO) {
         Downloads.load(applicationContext)
         if (Downloads.items.value.none { it.state == "Queued" }) return@withContext Result.success()
-        setForeground(notification())
+        try {
+            setForeground(notification())
+        } catch (e: IllegalStateException) {
+            ensureActive()
+            android.util.Log.w("SaikouDownloads", "Foreground download start deferred", e)
+            return@withContext Result.retry()
+        }
         val unmetered = !applicationContext.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
         val limit = if (unmetered) 4 else 2
         val segmentLimit = segmentConcurrency(unmetered)
-        // Share the request budget across episodes and chapters, including single-item downloads.
+        // Manga requests are paced separately by MangaRequests.
         val slots = Semaphore(segmentLimit)
-        val runningIds = Downloads.transfers.map { it.keys }.distinctUntilChanged()
+        val activeTransfers = Downloads.transfers.distinctUntilChangedBy { it.keys }
         while (true) {
             ensureActive()
             // Refill free slots immediately, including items added during a running batch.
-            val batch = combine(Downloads.items, runningIds) { items, running ->
-                val next = items.asSequence()
-                    .filter { it.state == "Queued" && it.id !in running }
-                    .take((limit - running.size).coerceAtLeast(0))
-                    .toList()
+            val batch = combine(Downloads.items, activeTransfers) { items, running ->
+                // Keep the chapter slot until the previous worker finishes its cleanup.
+                var chapterBusy = running.values.any { it.manga }
+                val next = mutableListOf<Download>()
+                for (item in items) {
+                    if (next.size + running.size >= limit) break
+                    if (item.state != "Queued" || item.id in running) continue
+                    if (item.manga && chapterBusy) continue
+                    if (item.manga) chapterBusy = true
+                    next.add(item)
+                }
                 if (next.isEmpty() && running.isNotEmpty()) null else next
             }.filterNotNull().first()
             if (batch.isEmpty()) break
             for (item in batch) {
                 if (item !in Downloads.items.value) continue
                 launch(start = CoroutineStart.UNDISPATCHED) {
-                    Downloads.transfers.update { it + (item.id to TransferState(Downloads.checkpoint(item.id))) }
+                    Downloads.transfers.update { it + (item.id to TransferState(Downloads.checkpoint(item.id), item.manga)) }
                     try {
                         // Dispatch even when resolution is cached or a parser performs blocking I/O.
                         yield()
@@ -113,7 +127,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             var output = item.partial
             var extension = item.extension
             if (!item.file.exists() && item.manga) {
-                downloadChapter(applicationContext, item, slots)
+                downloadChapter(applicationContext, item)
             } else if (!item.file.exists() && item.novel) {
                 output = prepareBook(item) ?: throw TransferError("Invalid EPUB file")
             } else if (!item.file.exists()) {
@@ -174,7 +188,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
             val reason = when (e) {
-                is TransferError, is TorrentDownloadError -> e.message!!
+                is TransferError, is TorrentDownloadError, is MangaDownloadError -> e.message!!
                 is HlsDownload.HttpError -> "Server returned ${e.status}"
                 is javax.net.ssl.SSLException -> "Certificate verification failed"
                 is java.io.IOException -> "Check connection or storage"

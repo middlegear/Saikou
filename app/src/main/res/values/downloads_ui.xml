@@ -1,4 +1,10 @@
 <resources>
+    <string name="delete_saved_episode">Delete this episode?</string>
+    <string name="delete_saved_chapter">Delete this chapter?</string>
+    <string name="delete_saved_book">Delete this book?</string>
+    <string name="delete_download_error">Could not delete file</string>
+    <string name="download_failures">Download failures</string>
+    <string name="download_failed_title">Download failed · %1$s</string>
     <string name="downloads_running">Downloading</string>
     <string name="downloads_waiting">Queued</string>
     <string name="downloads_no_running">No active downloads</string>
@@ -6,8 +12,12 @@
     <string name="downloads_saved">Offline library</string>
     <string name="downloads_empty_anime">No saved episodes</string>
     <string name="downloads_empty_manga">No saved chapters</string>
+    <string name="downloads_empty_novels">No saved books</string>
     <string name="downloads_hint_anime">Tap the download icon next to a video quality to save an episode here.</string>
     <string name="downloads_hint_manga">Tap the download icon beside a chapter to read it offline.</string>
+    <string name="downloads_hint_novels">Downloaded EPUB books will appear here for offline reading.</string>
+    <string name="downloads_retry_failed">Retry failed</string>
+    <string name="downloads_cancel_series">Cancel series</string>
     <plurals name="offline_episode_unit">
         <item quantity="one">episode</item>
         <item quantity="other">episodes</item>
@@ -15,5 +25,9 @@
     <plurals name="offline_chapter_unit">
         <item quantity="one">chapter</item>
         <item quantity="other">chapters</item>
+    </plurals>
+    <plurals name="offline_series_unit">
+        <item quantity="one">series</item>
+        <item quantity="other">series</item>
     </plurals>
 </resources>

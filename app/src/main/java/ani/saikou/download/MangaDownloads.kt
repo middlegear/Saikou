@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.SystemClock
 import ani.saikou.defaultHeaders
 import ani.saikou.media.Media
 import ani.saikou.media.Selected
@@ -17,13 +18,13 @@ import ani.saikou.parsers.MangaSources
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.model.GlideUrl
 import kotlinx.coroutines.*
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.milliseconds
 
 fun downloadMangaChapter(activity: Activity, media: Media, ch: MangaChapter) {
     val sources = if (media.isAdult) HMangaSources else MangaSources
@@ -43,13 +44,87 @@ fun downloadMangaChapter(activity: Activity, media: Media, ch: MangaChapter) {
     }
 }
 
-internal suspend fun downloadChapter(context: Context, item: Download, slots: Semaphore) = coroutineScope {
+internal class MangaDownloadError(message: String) : IOException(message)
+
+// All chapters share one request clock, including retries and transformed images.
+private object MangaRequests {
+    private val lock = Mutex()
+    private var nextStart = 0L
+    private val cooldown = mutableMapOf<String, Long>()
+
+    suspend fun <T> run(item: Download, host: String, block: suspend () -> T): T = lock.withLock {
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            if (item !in Downloads.items.value) throw IOException("Stopped")
+            val wait = maxOf(nextStart, cooldown[host] ?: 0L) - SystemClock.elapsedRealtime()
+            if (wait <= 0) break
+            if (wait > 60_000L) throw MangaDownloadError("Source rate limited. Retry later.")
+            delay(minOf(wait, 1000L).milliseconds)
+        }
+        cooldown.remove(host)
+        nextStart = SystemClock.elapsedRealtime() + 3000L
+        block()
+    }
+
+    // Called while holding the request lock. Retry-After can be seconds or an HTTP date.
+    fun backOff(host: String, headers: okhttp3.Headers, minimumMs: Long) {
+        val wait = headers["Retry-After"]?.trim()?.toLongOrNull()?.let { TimeUnit.SECONDS.toMillis(it) }
+            ?: headers.getDate("Retry-After")?.let { it.time - System.currentTimeMillis() }
+            ?: 0L
+        val now = SystemClock.elapsedRealtime()
+        cooldown[host] = now + maxOf(wait, minimumMs).coerceAtMost(Long.MAX_VALUE - now)
+    }
+}
+
+private val mangaClient by lazy {
+    okHttpClient.newBuilder().retryOnConnectionFailure(false).cache(null)
+        .callTimeout(60, TimeUnit.SECONDS).build()
+}
+
+private suspend fun fetchPage(item: Download, image: MangaImage, page: Int, temp: File) {
+    val builder = Request.Builder().url(image.url.url)
+    (defaultHeaders + image.url.headers).forEach { (key, value) -> builder.header(key, value) }
+    val request = builder.build()
+    val host = request.url.host
+    for (attempt in 1..3) {
+        try {
+            MangaRequests.run(item, host) {
+                mangaClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        val status = response.code
+                        if (status == 429 || status == 503) {
+                            MangaRequests.backOff(host, response.headers, 5000L shl (attempt - 1))
+                        }
+                        if (status !in listOf(408, 429, 500, 502, 503, 504) || attempt == 3) {
+                            throw MangaDownloadError("Page $page: HTTP $status")
+                        }
+                        throw IOException("Temporary HTTP error")
+                    }
+                    if (response.body.contentType()?.type == "text") {
+                        throw MangaDownloadError("Page $page: source returned text instead of an image")
+                    }
+                    temp.outputStream().use { response.body.byteStream().copyTo(it) }
+                }
+            }
+            return
+        } catch (e: MangaDownloadError) {
+            throw e
+        } catch (e: IOException) {
+            if (item !in Downloads.items.value || e is javax.net.ssl.SSLException) throw e
+            if (attempt == 3) throw MangaDownloadError("Page $page: ${e.javaClass.simpleName}")
+            delay(2000L shl (attempt - 1))
+        }
+    }
+}
+
+internal suspend fun downloadChapter(context: Context, item: Download) {
     val sources = if (item.adult) HMangaSources else MangaSources
     val index = sources.names.indexOf(item.server)
     require(index >= 0)
     val parser = sources[index]
-    val pages = parser.loadImages(requireNotNull(item.link))
-    require(pages.isNotEmpty())
+    val link = requireNotNull(item.link)
+    val pages = MangaRequests.run(item, Uri.parse(link).host ?: item.server) { parser.loadImages(link) }
+    if (pages.isEmpty()) throw MangaDownloadError("Source returned no chapter pages")
     val dir = item.partial
     item.prepareWorkspace(pages.map { "${it.useTransformation}:${resourceIdentity(it.url.url)}" })
     check(dir.isDirectory || dir.mkdirs())
@@ -58,65 +133,44 @@ internal suspend fun downloadChapter(context: Context, item: Download, slots: Se
         .mapTo(hashSetOf()) { it.nameWithoutExtension }
     fun pageName(index: Int) = (index + 1).toString().padStart(6, '0')
     val missing = pages.indices.filter { pageName(it) !in saved }
-    val cursor = AtomicInteger()
-    val completed = AtomicInteger(pages.size - missing.size)
-    Downloads.reportProgress(item.id, completed.get().toFloat() / pages.size, reset = true)
-    repeat(minOf(4, missing.size)) {
-        launch(Dispatchers.IO) {
-            while (true) {
-                ensureActive()
-                if (item !in Downloads.items.value) return@launch
-                val page = missing.getOrNull(cursor.getAndIncrement()) ?: break
-                val image = pages[page]
-                slots.withPermit {
-                    val url = image.url
-                    val base = pageName(page)
-                    val temp = File(item.workspace, "$base.tmp")
-                    val transformation = if (image.useTransformation) parser.getTransformation() else null
-                    if (transformation != null) {
-                        val target = Glide.with(context).asBitmap()
-                            .load(GlideUrl(url.url) { url.headers }).transform(transformation).submit()
-                        try {
-                            val bitmap = target.get(60, TimeUnit.SECONDS)
-                            temp.outputStream().use {
-                                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
-                            }
-                            check(temp.renameTo(File(dir, "$base.png")))
-                        } finally { Glide.with(context).clear(target) }
-                    } else {
-                        val request = Request.Builder().url(url.url)
-                        (defaultHeaders + url.headers).forEach { (key, value) -> request.header(key, value) }
-                        for (attempt in 1..3) {
-                            try {
-                                okHttpClient.newCall(request.build()).execute().use { response ->
-                                    if (!response.isSuccessful) throw HlsDownload.HttpError(response.code)
-                                    temp.outputStream().use { response.body.byteStream().copyTo(it) }
-                                }
-                                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                                BitmapFactory.decodeFile(temp.path, bounds)
-                                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("Invalid page")
-                                val ext = when (bounds.outMimeType) {
-                                    "image/png" -> "png"
-                                    "image/webp" -> "webp"
-                                    "image/gif" -> "gif"
-                                    "image/avif" -> "avif"
-                                    else -> "jpg"
-                                }
-                                check(temp.renameTo(File(dir, "$base.$ext")))
-                                break
-                            } catch (e: IOException) {
-                                if (attempt == 3) throw e
-                                delay(400L * attempt)
-                            }
-                        }
-                    }
-                }
-                val progress = completed.incrementAndGet().toFloat() / pages.size
-                Downloads.reportProgress(item.id, progress)
+    var completed = pages.size - missing.size
+    Downloads.reportProgress(item.id, completed.toFloat() / pages.size, reset = true)
+    for (page in missing) {
+        val image = pages[page]
+        val base = pageName(page)
+        val temp = File(item.workspace, "$base.tmp")
+        try {
+            fetchPage(item, image, page + 1, temp)
+            currentCoroutineContext().ensureActive()
+            if (item !in Downloads.items.value) return
+            val transformation = if (image.useTransformation) parser.getTransformation() else null
+            if (transformation != null) {
+                val glide = Glide.with(context)
+                val target = glide.asBitmap().load(temp).transform(transformation).submit()
+                try {
+                    val bitmap = target.get(60, TimeUnit.SECONDS)
+                    temp.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                } finally { glide.clear(target) }
             }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(temp.path, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                throw MangaDownloadError("Page ${page + 1}: invalid or unsupported image")
+            }
+            val ext = when (bounds.outMimeType) {
+                "image/png" -> "png"
+                "image/webp" -> "webp"
+                "image/gif" -> "gif"
+                "image/avif" -> "avif"
+                else -> "jpg"
+            }
+            if (!temp.renameTo(File(dir, "$base.$ext"))) throw MangaDownloadError("Could not save page ${page + 1}")
+            completed++
+            Downloads.reportProgress(item.id, completed.toFloat() / pages.size)
+        } finally {
+            temp.delete()
         }
     }
-    if (completed.get() != pages.size) throw IOException("Incomplete chapter")
 }
 
 internal fun cacheArtwork(context: Context, item: Download) {

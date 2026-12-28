@@ -113,6 +113,21 @@
             android:src="@drawable/ic_round_download_24"
             app:tint="@color/bg_opp" />
 
+        <com.google.android.material.progressindicator.CircularProgressIndicator
+            android:id="@+id/chapterProgress"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:clickable="true"
+            android:enabled="false"
+            android:contentDescription="@string/downloads_running"
+            android:max="1000"
+            android:visibility="gone"
+            app:indicatorColor="?attr/colorSecondary"
+            app:indicatorInset="10dp"
+            app:indicatorSize="28dp"
+            app:trackThickness="3dp"
+            app:trackCornerRadius="1dp" />
+
     </LinearLayout>
 
 </androidx.cardview.widget.CardView>

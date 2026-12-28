@@ -78,16 +78,33 @@
             android:textAllCaps="true"
             android:textSize="20sp" />
 
-        <CheckBox
-            android:id="@+id/selectorMakeDefault"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="32dp"
-            android:layout_marginEnd="32dp"
-            android:checked="true"
-            android:layoutDirection="rtl"
-            android:text="@string/make_default"
-            android:textAlignment="textEnd" />
+            android:gravity="center_vertical"
+            android:paddingHorizontal="16dp"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/selectorDelete"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/delete"
+                android:src="@drawable/ic_delete_download"
+                android:visibility="gone"
+                app:tint="@color/bg_opp" />
+
+            <CheckBox
+                android:id="@+id/selectorMakeDefault"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:checked="true"
+                android:layoutDirection="rtl"
+                android:text="@string/make_default"
+                android:textAlignment="textEnd" />
+        </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/selectorRecyclerView"

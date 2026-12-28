@@ -1,5 +1,7 @@
 package ani.saikou.media.novel
 
+import ani.saikou.download.DownloadButton
+import ani.saikou.download.MediaTypeTab
 import android.annotation.SuppressLint
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
@@ -27,13 +29,14 @@ class UrlAdapter(private val urls: List<FileUrl>, val book: Book, val novel: Str
         val url = urls[position]
         binding.urlQuality.text = url.url
         binding.urlDownload.visibility = View.VISIBLE
+        holder.downloadButton.bind(MediaTypeTab.NOVELS, novel, book.name) { holder.itemView.performClick() }
     }
 
     override fun getItemCount(): Int = urls.size
 
     inner class UrlViewHolder(val binding: ItemUrlBinding) : RecyclerView.ViewHolder(binding.root) {
+        internal val downloadButton = DownloadButton(binding.urlDownload)
         init {
-            binding.urlDownload.setSafeOnClickListener { itemView.performClick() }
             itemView.setSafeOnClickListener {
                 tryWith(true) {
                     binding.urlDownload.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)

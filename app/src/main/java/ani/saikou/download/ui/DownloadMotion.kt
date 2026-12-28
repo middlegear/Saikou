@@ -2,9 +2,7 @@ package ani.saikou.download.ui
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Modifier
 
 internal val LocalDownloadMotion = staticCompositionLocalOf { DownloadMotion(1f) }
 
@@ -20,8 +18,3 @@ internal class DownloadMotion(speed: Float) {
     }
 
 }
-
-internal fun LazyGridItemScope.itemMotion(motion: DownloadMotion): Modifier =
-    if (motion.normal == 0) Modifier else Modifier.animateItem(
-        fadeInSpec = tween(motion.short), placementSpec = tween(motion.normal), fadeOutSpec = tween(motion.short)
-    )

@@ -1,5 +1,7 @@
 package ani.saikou.media.manga
 
+import ani.saikou.download.DownloadButton
+import ani.saikou.download.MediaTypeTab
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -47,6 +49,7 @@ class MangaChapterAdapter(
     }
 
     inner class ChapterListViewHolder(val binding: ItemChapterListBinding) : RecyclerView.ViewHolder(binding.root) {
+        internal val downloadButton = DownloadButton(binding.chapterDownload, binding.chapterProgress)
         init {
             itemView.setOnClickListener {
                 if (0 <= bindingAdapterPosition && bindingAdapterPosition < arr.size)
@@ -79,7 +82,7 @@ class MangaChapterAdapter(
                 val ep = arr[position]
                 setAnimation(fragment.requireContext(), holder.binding.root, fragment.uiSettings)
                 binding.itemChapterNumber.text = ep.number
-                binding.chapterDownload.setOnClickListener {
+                holder.downloadButton.bind(MediaTypeTab.MANGA, media.id.toString(), ep.number) {
                     ani.saikou.download.downloadMangaChapter(fragment.requireActivity(), media, ep)
                 }
                 if (!ep.title.isNullOrEmpty()) {

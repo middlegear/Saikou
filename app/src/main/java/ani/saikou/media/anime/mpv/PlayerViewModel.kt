@@ -786,12 +786,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun handleSourceClick(activity: AppCompatActivity, mediaDetailsModel: MediaDetailsViewModel) {
         val currentMedia = media ?: return
-        val selected = currentMedia.selected ?: return
         val episodeNumber = episodeArr.getOrNull(currentEpisodeIndex) ?: return
         pause(showPausedScreen = false)
-        selected.server = null
-        mediaDetailsModel.saveSelected(currentMedia.id, selected, activity)
-        mediaDetailsModel.onEpisodeClick(currentMedia, episodeNumber, activity.supportFragmentManager, launch = false)
+        mediaDetailsModel.onEpisodeClick(currentMedia, episodeNumber, activity.supportFragmentManager,
+            launch = false, chooseServer = true)
     }
 
 
