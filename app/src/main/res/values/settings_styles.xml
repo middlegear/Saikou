@@ -1,0 +1,49 @@
+<resources>
+    <color name="settings_accent">#C50053</color>
+    <color name="settings_tile">#16FF007F</color>
+    <string name="settings_back">Back</string>
+    <string name="settings_connections">List tracking</string>
+    <string name="settings_services">Other services</string>
+    <string name="settings_anilist_label">AniList</string>
+    <string name="settings_discord_label">Discord</string>
+    <string name="settings_debrid_label">Debrid service</string>
+    <string name="settings_mal_required">Sign in to AniList first</string>
+    <string name="settings_defaults">Defaults</string>
+    <string name="settings_more">More settings</string>
+    <string name="settings_help">Help and information</string>
+    <string name="settings_network">Network</string>
+    <string name="settings_torrserver">TorrServer</string>
+    <string name="settings_start_tab">Start tab</string>
+    <string name="settings_episode_layout">Episode layout</string>
+    <string name="settings_chapter_layout">Chapter layout</string>
+
+    <string name="settings_youtube">Show YouTube button</string>
+    <string name="settings_loading">Custom loading screen</string>
+    <string name="settings_loading_info">Show the logo and cover art while the video loads.</string>
+    <string name="settings_gestures">Player gestures</string>
+    <string name="settings_hold">Hold for 2× speed</string>
+    <string name="settings_off">Off</string>
+    <string name="settings_restart">Restart</string>
+    <string name="settings_notifications_enabled">Enable notifications</string>
+    <string name="settings_anime_releases">Anime releases</string>
+    <string name="settings_notification_channels">Android notification settings</string>
+    <string name="settings_developers">Developers</string>
+    <string name="settings_credits">Forks &amp; credits</string>
+    <string name="settings_support">Support the project</string>
+    <string name="settings_coffee">Buy me a coffee</string>
+    <string name="settings_github">GitHub</string>
+    <string name="settings_telegram">Telegram</string>
+    <string name="settings_client_id">Client ID</string>
+    <string name="settings_token">Token</string>
+    <string name="settings_api_key">API key</string>
+    <string name="settings_account_info">Sign in to AniList before linking MyAnimeList. New list changes can sync to both services. Older entries need a separate import.\n\nDiscord can share your current episode. Tap Debrid service to choose a provider for Torrentio.</string>
+    <string-array name="settings_anime_layouts">
+        <item>List</item>
+        <item>Grid</item>
+        <item>Compact</item>
+    </string-array>
+    <string-array name="settings_manga_layouts">
+        <item>List</item>
+        <item>Compact</item>
+    </string-array>
+</resources>

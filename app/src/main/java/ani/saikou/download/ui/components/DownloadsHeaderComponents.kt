@@ -13,7 +13,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,7 +38,7 @@ import kotlin.math.roundToInt
 
 internal val downloadCardColor: Color
     @Composable
-    get() = androidx.compose.ui.res.colorResource(R.color.nav_bg)
+    get() = ani.saikou.settings.settingsCard
 
 internal val downloadMutedTextColor: Color
     @Composable
@@ -68,50 +67,10 @@ internal fun DownloadsBack(
 }
 
 @Composable
-fun DownloadsTopBar(
-    onBackClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = MaterialTheme.colorScheme
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 6.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            DownloadsBack(onBackClick)
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = stringResource(R.string.downloads),
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Normal),
-                color = colors.onBackground,
-                modifier = Modifier.weight(1f)
-            )
-
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(CircleShape)
-                    .background(colors.primary.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.DownloadForOffline,
-                    contentDescription = null,
-                    tint = colors.primary,
-                    modifier = Modifier.size(34.dp)
-                )
-            }
+fun DownloadsTopBar(onBackClick: () -> Unit, inset: androidx.compose.ui.unit.Dp) {
+    Column {
+        ani.saikou.settings.SettingsHeader(R.string.downloads, onBackClick, inset) {
+            ani.saikou.settings.SettingsPageIcon(R.drawable.ic_round_download_24)
         }
     }
 }
@@ -128,6 +87,7 @@ fun MediaTypeSwitcher(
     val colors = MaterialTheme.colorScheme
     val motion = LocalDownloadMotion.current
     val tabs = MediaTypeTab.entries.filter { it != MediaTypeTab.NOVELS || novelCount != null }
+    val accent = androidx.compose.ui.res.colorResource(R.color.settings_accent)
     val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
     val position by animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
@@ -152,7 +112,7 @@ fun MediaTypeSwitcher(
                             indicator.placeRelative((position * indicator.width).roundToInt(), 0)
                         }
                     }
-                    .background(colors.secondary, RoundedCornerShape(14.dp))
+                    .background(accent.copy(alpha = .15f), RoundedCornerShape(14.dp))
             )
         }
         Row(
@@ -164,12 +124,12 @@ fun MediaTypeSwitcher(
             tabs.forEach { tab ->
                 val selected = selectedTab == tab
                 val labelColor by animateColorAsState(
-                    if (selected) colors.onSecondary else downloadMutedTextColor,
+                    if (selected) accent else downloadMutedTextColor,
                     tween(motion.short),
                     label = "Media label"
                 )
                 val badgeBg by animateColorAsState(
-                    if (selected) colors.onSecondary.copy(alpha = 0.10f)
+                    if (selected) accent.copy(alpha = 0.12f)
                     else colors.onBackground.copy(alpha = 0.08f),
                     tween(motion.short),
                     label = "Media badge bg"
@@ -183,7 +143,7 @@ fun MediaTypeSwitcher(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .heightIn(min = 44.dp)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .selectable(selected, role = Role.Tab) { onTabSelected(tab) }
                         .padding(vertical = 8.dp, horizontal = 6.dp),

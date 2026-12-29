@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
@@ -64,13 +65,17 @@ class MainActivity : AppCompatActivity() {
     private var uiSettings = UserInterfaceSettings()
 
     private var lastAppliedStartTab: Int? = null
+    private var batteryPromptPending = false
+    private var requestingNotifications = false
 
     private val requestNotificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
+        requestingNotifications = false
         if (isGranted) {
             startSubscription(force = true)
         }
+        showBatteryPromptIfReady()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -180,7 +185,7 @@ class MainActivity : AppCompatActivity() {
             lifecycleScope.launch {
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
                     AppUpdater.updateState.collect { state ->
-                        if (state is UpdateState.Available) {
+                        if (state is UpdateState.Available && ani.saikou.updater.UpdateWorker.automatic(this@MainActivity)) {
                             if (AppUpdater.shouldLaunchUpdate(state.version)) {
                                 UpdateActivity.launch(this@MainActivity)
                             }
@@ -225,6 +230,14 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
+            batteryPromptPending = !getSharedPreferences("setup", MODE_PRIVATE)
+                .getBoolean("battery_prompt_shown", false)
+            // onResumeFragments can run before the activity lifecycle reaches RESUMED.
+            lifecycleScope.launch {
+                repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    binding.root.post { showBatteryPromptIfReady() }
+                }
+            }
             checkNotificationPermission()
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -241,6 +254,8 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     if (!isLinkHandlingAllowed || !allSelected) {
+                        val offerBatterySettings = batteryPromptPending
+                        batteryPromptPending = false
                         CustomBottomDialog.newInstance().apply {
                             title = "Allow Saikou to automatically open Anilist & MAL Links?"
                             val md =
@@ -256,9 +271,16 @@ class MainActivity : AppCompatActivity() {
                             setNegativeButton(this@MainActivity.getString(R.string.no)) {
                                 disableLinkDialog(this@MainActivity)
                                 dismiss()
+                                batteryPromptPending = offerBatterySettings
+                                binding.root.post { showBatteryPromptIfReady() }
                             }
 
+                            setOnDismissListener {
+                                batteryPromptPending = offerBatterySettings
+                                binding.root.post { showBatteryPromptIfReady() }
+                            }
                             setPositiveButton(this@MainActivity.getString(R.string.yes)) {
+                                batteryPromptPending = offerBatterySettings
                                 tryWith(true) {
                                     startActivity(
                                         Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS)
@@ -274,6 +296,35 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showBatteryPromptIfReady() {
+        if (!batteryPromptPending || requestingNotifications || isFinishing ||
+            supportFragmentManager.isStateSaved || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        ) return
+        batteryPromptPending = false
+        val power = getSystemService(PowerManager::class.java) ?: return
+        if (power.isIgnoringBatteryOptimizations(packageName)) return
+        if (supportFragmentManager.findFragmentByTag("battery_setup") != null) return
+
+        val prompt = CustomBottomDialog.newInstance().apply {
+            title = this@MainActivity.getString(R.string.download_sleep_title)
+            addView(TextView(this@MainActivity).apply { setText(R.string.download_sleep_hint) })
+            setNegativeButton(this@MainActivity.getString(R.string.no)) { }
+            setPositiveButton(this@MainActivity.getString(R.string.download_battery_settings)) {
+                try {
+                    startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                } catch (_: android.content.ActivityNotFoundException) {
+                    tryWith(true) {
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                    }
+                }
+            }
+        }
+        prompt.showNow(supportFragmentManager, "battery_setup")
+        if (prompt.dialog?.isShowing == true) {
+            getSharedPreferences("setup", MODE_PRIVATE).edit().putBoolean("battery_prompt_shown", true).apply()
+        }
+    }
+
     private fun checkNotificationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val isGranted = ContextCompat.checkSelfPermission(
@@ -282,6 +333,7 @@ class MainActivity : AppCompatActivity() {
             ) == PackageManager.PERMISSION_GRANTED
 
             if (!isGranted) {
+                requestingNotifications = true
                 requestNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }

@@ -1,138 +1,49 @@
 package ani.saikou.settings.anime
 
-import android.content.Intent
 import android.os.Bundle
-import android.view.View
-import android.view.ViewGroup
-import android.widget.ArrayAdapter
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.updateLayoutParams
+import androidx.compose.runtime.*
 import ani.saikou.R
-import ani.saikou.databinding.ActivityAnimeSettingsBinding
-import ani.saikou.initActivity
+import ani.saikou.settings.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import ani.saikou.loadData
-import ani.saikou.navBarHeight
-import ani.saikou.parsers.AnimeSources
 import ani.saikou.saveData
+import ani.saikou.parsers.AnimeSources
 import ani.saikou.settings.player.PlayerSettingsActivity
-import ani.saikou.settings.UserInterfaceSettings
-import ani.saikou.statusBarHeight
 import ani.saikou.torrserver.TorrServerActivity
 
 class AnimeSettingsActivity : AppCompatActivity() {
-
-    private lateinit var binding: ActivityAnimeSettingsBinding
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        binding = ActivityAnimeSettingsBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-
-        initActivity(this)
-
-
-        binding.animeMainLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = statusBarHeight
-            bottomMargin = navBarHeight
-        }
-
-        // Back button navigation
-        binding.animeSettingsBack.setOnClickListener {
-            onBackPressedDispatcher.onBackPressed()
-        }
-
-        setupAnimeSource()
-        setupSwitches()
-        setupEpisodeViewModes()
-        setupNavigationButtons()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        updateAnimeSourceDropdown()
-    }
-
-    private fun setupAnimeSource() {
-        updateAnimeSourceDropdown()
-        binding.animeSource.setOnItemClickListener { _, _, position, _ ->
-            saveData("settings_def_anime_source", position)
-            binding.animeSource.clearFocus()
-        }
-    }
-
-    private fun updateAnimeSourceDropdown() {
-        val currentSource = loadData<Int>("settings_def_anime_source")?.let {
-            if (it >= AnimeSources.names.size) 0 else it
-        } ?: 0
-
-        val currentAdapter = binding.animeSource.adapter
-        if (currentAdapter == null || currentAdapter.count != AnimeSources.names.size) {
-            val newAdapter = ArrayAdapter(this, R.layout.item_dropdown, AnimeSources.names)
-            binding.animeSource.setAdapter(newAdapter)
-        }
-
-        binding.animeSource.setText(AnimeSources.names[currentSource], false)
-    }
-
-    private fun setupSwitches() {
-//        // Prefer Dub preference disabled cause sources
-//        binding.settingsPreferDub.isChecked = loadData("settings_prefer_dub") ?: false
-//        binding.settingsPreferDub.setOnCheckedChangeListener { _, isChecked ->
-//            saveData("settings_prefer_dub", isChecked)
-//        }
-
-        // Show YouTube Trailer preference inside UserInterfaceSettings
-        val uiSettings: UserInterfaceSettings = loadData("ui_settings", toast = false)
-            ?: UserInterfaceSettings().apply { saveData("ui_settings", this) }
-
-        binding.settingsShowYt.isChecked = uiSettings.showYtButton
-        binding.settingsShowYt.setOnCheckedChangeListener { _, isChecked ->
-            uiSettings.showYtButton = isChecked
-            saveData("ui_settings", uiSettings)
-        }
-    }
-
-    private fun setupEpisodeViewModes() {
-        val uiSettings: UserInterfaceSettings = loadData("ui_settings", toast = false)
-            ?: UserInterfaceSettings().apply { saveData("ui_settings", this) }
-
-        var previousEp: View = when (uiSettings.animeDefaultView) {
-            0 -> binding.settingsEpList
-            1 -> binding.settingsEpGrid
-            2 -> binding.settingsEpCompact
-            else -> binding.settingsEpList
-        }
-        previousEp.alpha = 1f
-
-        fun setUiEpMode(mode: Int, current: View) {
-            previousEp.alpha = 0.33f
-            previousEp = current
-            current.alpha = 1f
-            uiSettings.animeDefaultView = mode
-            saveData("ui_settings", uiSettings)
-        }
-
-        binding.settingsEpList.setOnClickListener {
-            setUiEpMode(0, it)
-        }
-
-        binding.settingsEpGrid.setOnClickListener {
-            setUiEpMode(1, it)
-        }
-
-        binding.settingsEpCompact.setOnClickListener {
-            setUiEpMode(2, it)
-        }
-    }
-
-    private fun setupNavigationButtons() {
-        binding.settingsPlayer.setOnClickListener {
-            startActivity(Intent(this, PlayerSettingsActivity::class.java))
-        }
-
-        binding.settingsTorrent.setOnClickListener {
-            startActivity(Intent(this, TorrServerActivity::class.java))
+        val key = "settings_def_anime_source"
+        settingsPage(R.string.anime, R.drawable.ic_round_movie_filter_24) {
+            var ui by remember { mutableStateOf(readUI()) }
+            val sources = AnimeSources.names
+            var source by remember { mutableIntStateOf(loadData<Int>(key, this, false) ?: 0) }
+            SettingsGroup(R.string.settings_defaults) {
+                ChoiceRow(R.string.default_source, sources, source) {
+                    source = it
+                    saveData(key, it, this)
+                }
+                SettingsToggle(R.string.settings_youtube, ui.showYtButton) { checked ->
+                    ui = updateUI { showYtButton = checked }
+                }
+                LayoutRow(R.string.settings_episode_layout,
+                    resources.getStringArray(R.array.settings_anime_layouts).toList(),
+                    listOf(R.drawable.ic_round_view_list_24, R.drawable.ic_round_grid_view_24, R.drawable.ic_round_view_comfy_24),
+                    ui.animeDefaultView) { index ->
+                    ui = updateUI { animeDefaultView = index }
+                }
+            }
+            SettingsGroup(R.string.settings_more) {
+                Destination(Icons.Rounded.PlayCircle, R.string.player_settings) {
+                    openSettingsPage(PlayerSettingsActivity::class.java)
+                }
+                Destination(Icons.Rounded.Hub, R.string.torrent_settings_title) {
+                    openSettingsPage(TorrServerActivity::class.java)
+                }
+            }
         }
     }
 }

@@ -9,19 +9,10 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <TextView
+        <androidx.compose.ui.platform.ComposeView
             android:id="@+id/imageSearchTitle"
             android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:layout_marginTop="8dp"
-            android:drawablePadding="16dp"
-            android:fontFamily="@font/poppins_bold"
-            android:gravity="center_vertical"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:text="@string/search_by_image"
-            app:drawableStartCompat="@drawable/ic_round_arrow_back_ios_new_24"
-            app:drawableTint="@color/bg_opp" />
+            android:layout_height="wrap_content" />
 
 
         <androidx.recyclerview.widget.RecyclerView
@@ -47,10 +38,10 @@
         android:elegantTextHeight="true"
         android:fontFamily="@font/poppins_bold"
         android:text="@string/upload_image"
-        android:textColor="@color/button_icon"
+        android:textColor="@android:color/black"
         app:cornerRadius="16dp"
         app:icon="@drawable/ic_round_image_search_24"
-        app:iconTint="@color/button_icon" />
+        app:iconTint="@android:color/black" />
 
     <ProgressBar
         android:id="@+id/progressBar"

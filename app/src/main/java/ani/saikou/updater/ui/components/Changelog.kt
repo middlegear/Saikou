@@ -24,7 +24,7 @@ fun ChangelogSection(
 
     val scrollState = rememberScrollState()
 
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth().verticalScroll(scrollState)) {
         Text(
             text = "Version $version",
             style = MaterialTheme.typography.titleLarge,
@@ -33,12 +33,7 @@ fun ChangelogSection(
         )
         Spacer(modifier = Modifier.height(12.dp))
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .verticalScroll(scrollState)
-        ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -47,7 +42,7 @@ fun ChangelogSection(
                     Text(
                         text = "No release notes provided.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.76f)
                     )
                 } else {
                     val sections = remember(cleanedChangelog) { parseGitHubChangelog(cleanedChangelog) }
@@ -143,7 +138,7 @@ private fun ChangelogSectionBlock(section: ChangelogSectionData) {
                 Text(
                     text = "•",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.76f)
                 )
                 Text(
                     text = item,

@@ -1,80 +1,38 @@
 package ani.saikou.settings.notifications
 
 import android.os.Bundle
-import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.updateLayoutParams
+import androidx.compose.runtime.*
 import ani.saikou.R
-import ani.saikou.databinding.ActivityNotificationsSettingsBinding
-import ani.saikou.initActivity
-import ani.saikou.loadData
-import ani.saikou.navBarHeight
-import ani.saikou.saveData
-import ani.saikou.statusBarHeight
+import ani.saikou.settings.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Notifications
 import ani.saikou.subcriptions.Notifications
+import ani.saikou.loadData
+import ani.saikou.saveData
 
 class NotificationSettingsActivity : AppCompatActivity() {
-
-    private lateinit var binding: ActivityNotificationsSettingsBinding
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        binding = ActivityNotificationsSettingsBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-
-        initActivity(this)
-
-        binding.notificationsMainLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = statusBarHeight
-            bottomMargin = navBarHeight
-        }
-
-        // Back button navigation
-        binding.notificationSettingsBack.setOnClickListener {
-            onBackPressedDispatcher.onBackPressed()
-        }
-
-        setupNotificationSwitches()
-    }
-
-    private fun setupNotificationSwitches() {
-        // Master Enable Notifications Switch
-        val isMasterEnabled = loadData("subscription_checking_notifications") ?: true
-        binding.settingsEnableNotifications.isChecked = isMasterEnabled
-
-        binding.settingsEnableNotifications.setOnCheckedChangeListener { _, isChecked ->
-            saveData("subscription_checking_notifications", isChecked)
-            if (isChecked) {
-                Notifications.createChannel(
-                    context = this,
-                    id = "subscription_checking",
-                    name = getString(R.string.checking_subscriptions_title),
-                    silent = true
-                )
-            } else {
-                Notifications.deleteChannel(this, "subscription_checking")
+        settingsPage(R.string.notifications, R.drawable.rounded_notifications_24) {
+            var enabled by remember { mutableStateOf(loadData<Boolean>("subscription_checking_notifications", this, false) ?: true) }
+            var anime by remember { mutableStateOf(loadData<Boolean>("anime_notifications", this, false) ?: true) }
+            SettingsGroup(R.string.general) {
+                SettingsToggle(R.string.settings_notifications_enabled, enabled) {
+                    enabled = it
+                    saveData("subscription_checking_notifications", it, this)
+                    if (it) Notifications.createChannel(this, "subscription_checking",
+                        getString(R.string.checking_subscriptions_title), silent = true)
+                    else Notifications.deleteChannel(this, "subscription_checking")
+                }
+                SettingsToggle(R.string.settings_anime_releases, anime, enabled = enabled) {
+                    anime = it
+                    saveData("anime_notifications", it, this)
+                }
+                Destination(Icons.Rounded.Notifications, R.string.settings_notification_channels) {
+                    Notifications.openSettings(this, null)
+                }
             }
-            updateChildSwitchStates(isChecked)
         }
-
-        binding.settingsEnableNotifications.setOnLongClickListener {
-            Notifications.openSettings(this, null)
-            true
-        }
-
-        // Anime Release Notifications Switch
-        binding.settingsAnimeReleaseNotifications.isChecked = loadData("anime_notifications") ?: true
-        binding.settingsAnimeReleaseNotifications.setOnCheckedChangeListener { _, isChecked ->
-            saveData("anime_notifications", isChecked)
-        }
-
-        // Initial view state sync based on master toggle
-        updateChildSwitchStates(isMasterEnabled)
-    }
-
-    private fun updateChildSwitchStates(isEnabled: Boolean) {
-        binding.settingsAnimeReleaseNotifications.isEnabled = isEnabled
-        binding.settingsAnimeReleaseNotifications.alpha = if (isEnabled) 1.0f else 0.4f
     }
 }

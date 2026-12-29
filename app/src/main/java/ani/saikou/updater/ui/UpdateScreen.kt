@@ -15,12 +15,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.res.stringResource
+import ani.saikou.settings.SettingsHeader
+import ani.saikou.settings.SettingsBackButton
+import ani.saikou.settings.SettingsPageIcon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,7 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import ani.saikou.R
 import ani.saikou.BuildConfig
 import ani.saikou.compose.SaikouTheme
 import ani.saikou.updater.UpdateState
@@ -59,7 +60,9 @@ fun AppUpdateContent(
     onCancelDownload: () -> Unit,
     onInstall: (File) -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    verified: Boolean = false,
+    preferences: @Composable () -> Unit = {}
 ) {
     var isDismissing by remember { mutableStateOf(false) }
 
@@ -99,63 +102,27 @@ fun AppUpdateContent(
     }
 
     Column(
-        modifier = modifier.fillMaxSize()
+        modifier = modifier.fillMaxSize().safeDrawingPadding()
     ) {
 
-        // --- BACK BUTTON---
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, top = 32.dp)
-        ) {
-            Surface(
-                onClick = handleDismiss,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.size(64.dp)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.ChevronLeft,
-                        contentDescription = "Back",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(36.dp)
-                    )
-                }
+        if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 560) {
+            SettingsHeader(R.string.settings_home_updates, handleDismiss) {
+                SettingsPageIcon(R.drawable.baseline_system_update_24)
             }
-        }
-
-        // --- TITLE & CHECK FOR UPDATES ICON ---
-        Row(
-            modifier = Modifier.fillMaxWidth(),
+        } else Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            SettingsBackButton(handleDismiss)
             Text(
-                text = "Updater",
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Normal,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 32.dp, top = 16.dp, bottom = 16.dp, end = 16.dp)
+                text = stringResource(R.string.settings_home_updates),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f).padding(horizontal = 10.dp)
             )
-
-            Box(
-                modifier = Modifier
-                    .padding(end = 20.dp)
-                    .size(64.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.SystemUpdate,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(60.dp)
-                )
-            }
         }
+
+        preferences()
 
         // --- DYNAMIC CONTENT ---
         Box(
@@ -180,17 +147,19 @@ fun AppUpdateContent(
                     },
                     transitionSpec = {
                         (fadeIn(animationSpec = tween(200)) togetherWith fadeOut(animationSpec = tween(150)))
-                            .using(SizeTransform(clip = false))
+                            .using(SizeTransform(clip = true))
                     },
                     modifier = Modifier.fillMaxSize()
                 ) { currentState ->
                     when (currentState) {
                         is UpdateState.Idle -> {
                             Box(
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 20.dp, vertical = 16.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 IdleStateContent(
+                                    verified = verified,
                                     currentVersion = BuildConfig.VERSION_NAME,
                                     onCheckForUpdates = onCheckForUpdatesWithDelay
                                 )
@@ -199,7 +168,8 @@ fun AppUpdateContent(
 
                         is UpdateState.Checking -> {
                             Box(
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 20.dp, vertical = 16.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 CheckingForUpdatesSection(onCancelCheck = handleDismiss)
@@ -211,15 +181,6 @@ fun AppUpdateContent(
                                     .fillMaxSize()
                                     .padding(horizontal = 20.dp, vertical = 16.dp)
                             ) {
-                                Text(
-                                    text = "New Update Available",
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-
-                                Spacer(modifier = Modifier.height(16.dp))
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -258,7 +219,8 @@ fun AppUpdateContent(
                             val progress = if (currentState is UpdateState.ReadyToInstall) 100 else (currentState as UpdateState.Downloading).progressPercentage
 
                             Box(
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 20.dp, vertical = 16.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 DownloadProgressSection(
@@ -272,7 +234,8 @@ fun AppUpdateContent(
 
                         is UpdateState.Error -> {
                             Box(
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 20.dp, vertical = 16.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 ErrorStateSection(

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,7 +29,8 @@ import androidx.compose.ui.unit.dp
 fun IdleStateContent(
     currentVersion: String,
     onCheckForUpdates: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    verified: Boolean = false
 ) {
     Column(
         modifier = modifier
@@ -45,7 +47,7 @@ fun IdleStateContent(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Rounded.Check,
+                imageVector = if (verified) Icons.Rounded.Check else Icons.Rounded.SystemUpdate,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.size(60.dp)
@@ -55,7 +57,7 @@ fun IdleStateContent(
         Spacer(modifier = Modifier.height(24.dp))
 
         Text(
-            text = "You're on the latest version",
+            text = if (verified) "You're on the latest version" else "Installed version",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
@@ -67,7 +69,7 @@ fun IdleStateContent(
         Text(
             text = "Version $currentVersion",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.76f),
             textAlign = TextAlign.Center
         )
 

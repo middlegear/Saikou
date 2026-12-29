@@ -109,7 +109,7 @@ fun DownloadProgressSection(
                     Text(
                         text = "$downloadedMb MB / $totalMb MB ($progressPercentage%)",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.76f)
                     )
                 }
             }

@@ -1,0 +1,6 @@
+<resources>
+    <string name="settings_home_logo">Tap for a tip or hold to check for updates</string>
+    <string name="settings_home_media">Watching and reading</string>
+    <string name="settings_home_app">App and support</string>
+    <string name="settings_home_updates">Updates</string>
+</resources>

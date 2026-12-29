@@ -27,6 +27,7 @@ class App : MultiDexApplication() {
 
         ani.saikou.connections.discord.Discord.initialize(this)
         initializeNetwork(baseContext)
+        ani.saikou.updater.UpdateWorker.schedule(this)
 
     }
 

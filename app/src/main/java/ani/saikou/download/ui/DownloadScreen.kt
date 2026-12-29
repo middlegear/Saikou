@@ -85,11 +85,6 @@ internal fun DownloadsScreen(
         MediaTypeTab.MANGA -> mangaItems
         MediaTypeTab.NOVELS -> emptyList()
     }
-    val libraryCount = when (selectedTab) {
-        MediaTypeTab.ANIME -> animeItems.size
-        MediaTypeTab.MANGA -> mangaItems.size
-        MediaTypeTab.NOVELS -> books.size
-    }
 
     var selected by remember(selectedTab) { mutableStateOf(emptySet<String>()) }
     val selecting = selected.isNotEmpty()
@@ -113,14 +108,14 @@ internal fun DownloadsScreen(
             contentPadding = PaddingValues(
                 start = gutter,
                 end = gutter,
-                top = 4.dp,
+                top = 0.dp,
                 bottom = if (selecting) 96.dp else 28.dp
             ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item(key = "topBar", span = { GridItemSpan(maxLineSpan) }) {
-                DownloadsTopBar(onBackClick = { if (selecting) selected = emptySet() else onBackClick() })
+                DownloadsTopBar(inset = gutter, onBackClick = { if (selecting) selected = emptySet() else onBackClick() })
             }
 
             item(key = "switcher", span = { GridItemSpan(maxLineSpan) }) {
@@ -194,7 +189,7 @@ internal fun DownloadsScreen(
                         Text(
                             text = stringResource(R.string.downloads_saved),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = colors.onBackground
+                            color = androidx.compose.ui.res.colorResource(R.color.settings_accent)
                         )
                         if (!librarySubtitle.isNullOrBlank()) {
                             Spacer(Modifier.height(2.dp))
@@ -203,23 +198,6 @@ internal fun DownloadsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = downloadMutedTextColor,
                                 maxLines = 1
-                            )
-                        }
-                    }
-                    if (libraryCount > 0) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(colors.onBackground.copy(alpha = 0.08f))
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = libraryCount.toString(),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                color = downloadMutedTextColor
                             )
                         }
                     }
@@ -361,7 +339,9 @@ private fun EmptyDownloadsState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 40.dp, horizontal = 16.dp),
+            .clip(RoundedCornerShape(22.dp))
+            .background(downloadCardColor)
+            .padding(vertical = 36.dp, horizontal = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
@@ -389,7 +369,7 @@ private fun EmptyDownloadsState(
         Text(
             text = stringResource(hintRes),
             modifier = Modifier.widthIn(max = 280.dp),
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             color = downloadMutedTextColor,
             textAlign = TextAlign.Center
         )

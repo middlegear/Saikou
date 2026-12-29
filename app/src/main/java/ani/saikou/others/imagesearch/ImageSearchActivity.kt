@@ -1,6 +1,12 @@
 package ani.saikou.others.imagesearch
 
 import android.content.Intent
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import ani.saikou.compose.SaikouTheme
+import ani.saikou.initActivity
+import ani.saikou.settings.SettingsHeader
+import ani.saikou.settings.SettingsPageIcon
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
@@ -46,6 +52,7 @@ class ImageSearchActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        initActivity(this)
         binding = ActivityImageSearchBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -53,8 +60,21 @@ class ImageSearchActivity : AppCompatActivity() {
             viewModel.clearResults()
             imageSelectionLauncher.launch("image/*")
         }
-        binding.imageSearchTitle.setOnClickListener {
-            onBackPressedDispatcher.onBackPressed()
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
+        binding.imageSearchTitle.setContent {
+            SaikouTheme {
+                androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
+                    androidx.compose.foundation.layout.Column {
+                        SettingsHeader(R.string.search_by_image, { onBackPressedDispatcher.onBackPressed() }) {
+                            SettingsPageIcon(R.drawable.ic_round_image_search_24)
+                        }
+                    }
+                }
+            }
         }
 
         viewModel.searchResultLiveData.observe(this) { result ->

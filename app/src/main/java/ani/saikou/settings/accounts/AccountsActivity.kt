@@ -1,43 +1,37 @@
 package ani.saikou.settings.accounts
 
 import android.os.Bundle
-import android.view.View
-import android.view.ViewGroup
-import android.widget.LinearLayout
-import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.res.ResourcesCompat
-import androidx.core.view.updateLayoutParams
-import androidx.lifecycle.Lifecycle
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
 import ani.saikou.BuildConfig
 import ani.saikou.R
-import ani.saikou.connections.discord.Discord
-import com.bumptech.glide.Glide
 import ani.saikou.connections.anilist.Anilist
 import ani.saikou.connections.anilist.room.debrid.DebridRepository
+import ani.saikou.connections.discord.Discord
 import ani.saikou.connections.mal.MAL
-import ani.saikou.databinding.ActivityAccountsSettingsBinding
-import ani.saikou.initActivity
-import ani.saikou.loadImage
-import ani.saikou.navBarHeight
-import ani.saikou.others.CustomBottomDialog
+import ani.saikou.settings.*
 import ani.saikou.startMainActivity
-import ani.saikou.statusBarHeight
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.textfield.TextInputEditText
-import com.google.android.material.textfield.TextInputLayout
-import io.noties.markwon.Markwon
-import io.noties.markwon.SoftBreakAddsNewLinePlugin
+import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
+import com.bumptech.glide.integration.compose.GlideImage
 import kotlinx.coroutines.launch
 
 class AccountsActivity : AppCompatActivity() {
-
-    private lateinit var binding: ActivityAccountsSettingsBinding
-    private var boundAvatar: String? = null
-
     private val debridRepository by lazy { DebridRepository(this) }
 
     private val restartMainActivity = object : OnBackPressedCallback(false) {
@@ -58,330 +52,143 @@ class AccountsActivity : AppCompatActivity() {
         "HighWay",
     )
 
-    private val poppinsBold by lazy {
-        runCatching { ResourcesCompat.getFont(this, R.font.poppins_bold) }.getOrNull()
+    private var refresh by mutableIntStateOf(0)
+
+    override fun onResume() {
+        super.onResume()
+        refresh++
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        binding = ActivityAccountsSettingsBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-
-        initActivity(this)
-
-        binding.accountsMainLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = statusBarHeight
-            bottomMargin = navBarHeight
-        }
-
         onBackPressedDispatcher.addCallback(this, restartMainActivity)
+        settingsPage(R.string.accounts, R.drawable.ic_round_person_24) {
+            val discord by Discord.state.collectAsState()
+            val account by remember { debridRepository.observeActive() }.collectAsState(initial = null)
+            val provider = account?.provider
+            var selecting by remember { mutableStateOf(false) }
+            var credentials by remember { mutableStateOf<String?>(null) }
+            var help by remember { mutableStateOf(false) }
 
-        binding.accountsBack.setOnClickListener {
-            onBackPressedDispatcher.onBackPressed()
-        }
-
-        setupAccountHelp()
-        setupDebridObserver()
-        setupDiscordStateObserver()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        reloadAccounts()
-    }
-
-    private fun reloadAccounts() {
-        if (Anilist.token != null) {
-            binding.settingsAnilistLogin.setText(R.string.logout)
-            binding.settingsAnilistLogin.setOnClickListener {
-                Anilist.removeSavedToken(it.context)
-                restartMainActivity.isEnabled = true
-                reloadAccounts()
-            }
-            binding.settingsAnilistUsername.visibility = View.VISIBLE
-            binding.settingsAnilistUsername.text = Anilist.username
-            binding.settingsAnilistAvatar.loadImage(Anilist.avatar)
-
-            binding.settingsMALLoginRequired.visibility = View.GONE
-            binding.settingsMALLogin.visibility = View.VISIBLE
-            binding.settingsMALUsername.visibility = View.VISIBLE
-
-            if (MAL.token != null) {
-                binding.settingsMALLogin.setText(R.string.logout)
-                binding.settingsMALLogin.setOnClickListener {
-                    MAL.removeSavedToken(it.context)
-                    restartMainActivity.isEnabled = true
-                    reloadAccounts()
-                }
-                binding.settingsMALUsername.visibility = View.VISIBLE
-                binding.settingsMALUsername.text = MAL.username
-                binding.settingsMALAvatar.loadImage(MAL.avatar)
-            } else {
-                binding.settingsMALAvatar.setImageResource(R.drawable.ic_round_person_24)
-                binding.settingsMALUsername.visibility = View.GONE
-                binding.settingsMALLogin.setText(R.string.login)
-                binding.settingsMALLogin.setOnClickListener {
-                    MAL.loginIntent(this)
+            SettingsGroup(R.string.settings_connections) {
+                key(refresh) {
+                    val linked = Anilist.token != null
+                    val mal = linked && MAL.token != null
+                    Account(R.string.settings_anilist_label, R.drawable.ic_anilist,
+                        if (linked) Anilist.username else null, if (linked) Anilist.avatar else null,
+                        if (linked) R.string.logout else R.string.login) {
+                        if (linked) {
+                            Anilist.removeSavedToken(this)
+                            restartMainActivity.isEnabled = true
+                            refresh++
+                        } else Anilist.loginIntent(this)
+                    }
+                    Account(R.string.myanimelist, R.drawable.ic_myanimelist,
+                        if (!linked) getString(R.string.settings_mal_required) else if (mal) MAL.username else null,
+                        if (mal) MAL.avatar else null,
+                        if (!linked) null else if (mal) R.string.logout else R.string.login) {
+                        if (mal) {
+                            MAL.removeSavedToken(this)
+                            restartMainActivity.isEnabled = true
+                            refresh++
+                        } else MAL.loginIntent(this)
+                    }
                 }
             }
-        } else {
-            binding.settingsAnilistAvatar.setImageResource(R.drawable.ic_round_person_24)
-            binding.settingsAnilistUsername.visibility = View.GONE
-            binding.settingsAnilistLogin.setText(R.string.login)
-            binding.settingsAnilistLogin.setOnClickListener {
-                Anilist.loginIntent(this)
-            }
-            binding.settingsMALLoginRequired.visibility = View.VISIBLE
-            binding.settingsMALLogin.visibility = View.GONE
-            binding.settingsMALUsername.visibility = View.GONE
-        }
-    }
-
-    // ------------------------------------------------------------------ Debrid
-
-    private fun setupDebridObserver() {
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                debridRepository.observeActive().collect { active ->
-                    renderDebridAccount(active?.provider)
+            SettingsGroup(R.string.settings_services) {
+                val configured = BuildConfig.DISCORD_APPLICATION_ID.isNotEmpty()
+                val status = when {
+                    !configured -> getString(R.string.discord_unconfigured)
+                    discord.busy -> getString(R.string.discord_connecting)
+                    discord.failed -> getString(R.string.discord_try_again)
+                    else -> discord.name
+                }
+                val action = when {
+                    !configured -> null
+                    discord.busy -> R.string.cancel
+                    discord.name != null -> R.string.logout
+                    else -> R.string.login
+                }
+                Account(R.string.settings_discord_label, R.drawable.ic_discord, status, discord.avatar, action) {
+                    if (discord.busy || discord.name != null) Discord.logout() else Discord.login(this)
+                }
+                if (configured && discord.name != null) {
+                    SettingsToggle(R.string.discord_sharing, discord.enabled, onChange = { Discord.enable(it) })
+                }
+                Account(R.string.settings_debrid_label, R.drawable.ic_magnet, provider, null,
+                    if (provider == null) R.string.login else R.string.logout, { selecting = true }) {
+                    if (provider == null) selecting = true
+                    else lifecycleScope.launch { debridRepository.remove(provider) }
                 }
             }
-        }
-    }
-
-    private fun renderDebridAccount(activeProvider: String?) {
-        if (activeProvider != null) {
-            binding.settingsDebridUsername.text = activeProvider
-            binding.settingsDebridLogin.text = getString(R.string.logout)
-            binding.settingsDebridAvatarText.text = activeProvider.take(2).uppercase()
-
-            binding.settingsDebridLogin.setOnClickListener {
-                lifecycleScope.launch { debridRepository.remove(activeProvider) }
+            Spacer(Modifier.height(16.dp))
+            Destination(Icons.Rounded.HelpOutline, R.string.account_help) { help = true }
+            if (help) {
+                SettingsDialog(R.string.account_help, { help = false }) {
+                    Text(getString(R.string.settings_account_info))
+                }
             }
-        } else {
-            binding.settingsDebridUsername.text = "Debrid Service"
-            binding.settingsDebridLogin.text = getString(R.string.login)
-            binding.settingsDebridAvatarText.text = "-"
-
-            binding.settingsDebridLogin.setOnClickListener {
-                showDebridSingleChoicePopup()
-            }
-        }
-
-
-        binding.settingsDebridContainer.setOnClickListener {
-            showDebridSingleChoicePopup()
-        }
-    }
-
-
-    private fun showDebridSingleChoicePopup() {
-        lifecycleScope.launch {
-            val optionsList = listOf("None") + debridProviders
-            val activeProvider = debridRepository.getActive()?.provider
-
-            val checkedItem = if (activeProvider == null) {
-                0
-            } else {
-                val idx = debridProviders.indexOf(activeProvider)
-                if (idx != -1) idx + 1 else 0
-            }
-
-            MaterialAlertDialogBuilder(this@AccountsActivity)
-                .setTitle("Select Debrid Provider")
-                .setSingleChoiceItems(optionsList.toTypedArray(), checkedItem) { dialog, which ->
-                    dialog.dismiss()
-
+            if (selecting) {
+                ChoiceDialog(R.string.settings_debrid_label, listOf(getString(R.string.none)) + debridProviders,
+                    debridProviders.indexOf(provider) + 1, { selecting = false }) { index ->
                     lifecycleScope.launch {
-                        if (which == 0) {
-                            debridRepository.removeActive()
-                        } else {
-                            val selectedProvider = debridProviders[which - 1]
-                            if (debridRepository.getAccount(selectedProvider) != null) {
-                                debridRepository.setActive(selectedProvider)
-                            } else {
-                                showDebridCredentialDialog(selectedProvider)
-                            }
+                        val choice = debridProviders.getOrNull(index - 1)
+                        when {
+                            choice == null -> debridRepository.removeActive()
+                            debridRepository.getAccount(choice) != null -> debridRepository.setActive(choice)
+                            else -> credentials = choice
                         }
                     }
                 }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
-        }
-    }
-
-    private suspend fun showDebridCredentialDialog(provider: String) {
-        val existing = debridRepository.getAccount(provider)
-
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 16, 48, 0)
-        }
-
-        val fields = mutableListOf<TextInputEditText>()
-
-        if (provider == "Put.io") {
-            val clientId = createCredentialField(
-                "Client ID",
-                existing?.clientId.orEmpty(),
-            )
-
-            val token = createCredentialField(
-                "Token",
-                existing?.token.orEmpty(),
-                password = true,
-            )
-
-            container.addView(clientId.first)
-            container.addView(token.first)
-
-            fields.add(clientId.second)
-            fields.add(token.second)
-
-            MaterialAlertDialogBuilder(this)
-                .setTitle(provider)
-                .setView(container)
-                .setPositiveButton("Save") { _, _ ->
-                    val clientIdValue = fields[0].text?.toString()?.trim()
-                    val tokenValue = fields[1].text?.toString()?.trim()
-
-                    if (!clientIdValue.isNullOrEmpty() && !tokenValue.isNullOrEmpty()) {
-                        lifecycleScope.launch {
-                            debridRepository.saveAndActivate(
-                                provider,
-                                clientId = clientIdValue,
-                                token = tokenValue,
-                            )
-                        }
-                    }
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
-
-            return
-        }
-
-        val apiKey = createCredentialField(
-            "API Key",
-            existing?.apiKey.orEmpty(),
-            password = true,
-        )
-
-        container.addView(apiKey.first)
-        fields.add(apiKey.second)
-
-        MaterialAlertDialogBuilder(this)
-            .setTitle(provider)
-            .setView(container)
-            .setPositiveButton("Save") { _, _ ->
-                val value = fields.first().text?.toString()?.trim()
-
-                if (!value.isNullOrEmpty()) {
-                    lifecycleScope.launch {
-                        debridRepository.saveAndActivate(provider, apiKey = value)
-                    }
-                }
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+            credentials?.let { Credentials(it) { credentials = null } }
+        }
     }
 
-    private fun createCredentialField(
-        hint: String,
-        value: String,
-        password: Boolean = false,
-    ): Pair<TextInputLayout, TextInputEditText> {
-        val input = TextInputEditText(this).apply {
-            setText(value)
-            textSize = 14f
-            poppinsBold?.let { typeface = it }
-
-            inputType = if (password) {
-                android.text.InputType.TYPE_CLASS_TEXT or
-                        android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+    @OptIn(ExperimentalGlideComposeApi::class)
+    @Composable
+    private fun Account(
+        label: Int, logo: Int, detail: String?, avatar: String?, action: Int?,
+        select: (() -> Unit)? = null, click: () -> Unit
+    ) {
+        val target = if (select != null) Modifier.clickable(onClick = select) else Modifier
+        Row(Modifier.settingsRow().then(target).padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (avatar.isNullOrBlank()) {
+                Icon(painterResource(logo), null, Modifier.size(34.dp), tint = colorResource(R.color.settings_accent))
             } else {
-                android.text.InputType.TYPE_CLASS_TEXT
+                GlideImage(model = avatar, contentDescription = null,
+                    modifier = Modifier.size(36.dp).clip(CircleShape), contentScale = ContentScale.Crop)
             }
-        }
-
-        val layout = TextInputLayout(this).apply {
-            this.hint = hint
-            addView(input)
-
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply {
-                bottomMargin = 12
-            }
-        }
-
-        return layout to input
-    }
-
-    // ----------------------------------------------------------------- Discord
-
-    private fun setupDiscordStateObserver() {
-        if (BuildConfig.DISCORD_APPLICATION_ID.isEmpty()) {
-            binding.settingsDiscordLogin.setText(R.string.discord_unconfigured)
-            binding.settingsDiscordLogin.isEnabled = false
-            binding.settingsDiscordUsername.visibility = View.GONE
-            binding.settingsDiscordRPCSwitch.visibility = View.GONE
-            return
-        }
-        binding.settingsDiscordLogin.setOnClickListener {
-            val state = Discord.state.value
-            if (state.busy || state.name != null) Discord.logout() else Discord.login(this)
-        }
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                Discord.state.collect { state ->
-                    renderDiscord(state)
-                }
+            SettingsLabel(label, detail, Modifier.weight(1f).padding(horizontal = 12.dp))
+            if (action != null) {
+                val accent = colorResource(R.color.settings_accent)
+                FilledTonalButton(onClick = click, contentPadding = PaddingValues(horizontal = 14.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = accent.copy(alpha = .12f),
+                        contentColor = accent)) { Text(getString(action)) }
             }
         }
     }
 
-    private fun renderDiscord(state: Discord.State) = with(binding) {
-        val linked = state.name != null
-        settingsDiscordUsername.visibility = if (linked || state.failed || state.busy) View.VISIBLE else View.GONE
-        settingsDiscordUsername.text = when {
-            state.busy -> getString(R.string.discord_connecting)
-            state.failed -> getString(R.string.discord_try_again)
-            else -> state.name
-        }
-        if (boundAvatar != state.avatar) {
-            boundAvatar = state.avatar
-            Glide.with(settingsDiscordAvatar).clear(settingsDiscordAvatar)
-            settingsDiscordAvatar.setImageResource(R.drawable.ic_round_person_24)
-            settingsDiscordAvatar.loadImage(state.avatar)
-        }
-        settingsDiscordLogin.setText(when {
-            state.busy -> R.string.cancel
-            linked -> R.string.logout
-            else -> R.string.login
-        })
-        settingsDiscordRPCSwitch.visibility = if (linked) View.VISIBLE else View.GONE
-        settingsDiscordRPCSwitch.setOnCheckedChangeListener(null)
-        settingsDiscordRPCSwitch.isChecked = state.enabled
-        settingsDiscordRPCSwitch.setOnCheckedChangeListener { _, enabled -> Discord.enable(enabled) }
-    }
-
-    private fun setupAccountHelp() {
-        binding.settingsAccountHelp.setOnClickListener { view ->
-            val title = getString(R.string.account_help)
-            val full = getString(R.string.full_account_help)
-            CustomBottomDialog.newInstance().apply {
-                setTitleText(title)
-                addView(
-                    TextView(view.context).apply {
-                        val markWon = Markwon.builder(view.context)
-                            .usePlugin(SoftBreakAddsNewLinePlugin.create()).build()
-                        markWon.setMarkdown(this, full)
-                    }
-                )
-            }.show(supportFragmentManager, "dialog")
+    @Composable
+    private fun Credentials(provider: String, close: () -> Unit) {
+        val put = provider == "Put.io"
+        var client by remember(provider) { mutableStateOf("") }
+        var secret by remember(provider) { mutableStateOf("") }
+        SettingsDialog(R.string.settings_debrid_label, close, save = {
+            val value = secret.trim()
+            val id = client.trim()
+            lifecycleScope.launch {
+                if (put) debridRepository.saveAndActivate(provider, clientId = id, token = value)
+                else debridRepository.saveAndActivate(provider, apiKey = value)
+            }
+        }, valid = secret.isNotBlank() && (!put || client.isNotBlank())) {
+            Text(provider)
+            if (put) OutlinedTextField(client, { client = it }, singleLine = true,
+                label = { Text(getString(R.string.settings_client_id)) })
+            OutlinedTextField(secret, { secret = it }, singleLine = true,
+                label = { Text(getString(if (put) R.string.settings_token else R.string.settings_api_key)) },
+                visualTransformation = PasswordVisualTransformation())
         }
     }
 }

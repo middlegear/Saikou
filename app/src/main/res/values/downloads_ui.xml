@@ -4,6 +4,8 @@
     <string name="delete_saved_book">Delete this book?</string>
     <string name="delete_download_error">Could not delete file</string>
     <string name="download_failures">Download failures</string>
+    <string name="download_completions">Completed downloads</string>
+    <string name="download_saved_label">%1$s downloaded</string>
     <string name="download_failed_title">Download failed · %1$s</string>
     <string name="downloads_running">Downloading</string>
     <string name="downloads_waiting">Queued</string>

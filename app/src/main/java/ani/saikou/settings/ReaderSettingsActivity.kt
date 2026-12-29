@@ -1,185 +1,59 @@
 package ani.saikou.settings
 
 import android.os.Bundle
-import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.updateLayoutParams
+import androidx.compose.runtime.*
 import ani.saikou.R
-import ani.saikou.databinding.ActivityReaderSettingsBinding
-import ani.saikou.initActivity
 import ani.saikou.loadData
-import ani.saikou.navBarHeight
 import ani.saikou.saveData
 import ani.saikou.snackString
-import ani.saikou.statusBarHeight
 
 class ReaderSettingsActivity : AppCompatActivity() {
-    lateinit var binding: ActivityReaderSettingsBinding
-    private val reader = "reader_settings"
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        binding = ActivityReaderSettingsBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-
-        initActivity(this)
-        binding.readerSettingsContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = statusBarHeight
-            bottomMargin = navBarHeight
-        }
-
-        val settings = loadData<ReaderSettings>(reader, toast = false) ?: ReaderSettings().apply { saveData(reader, this) }
-
-        binding.readerSettingsBack.setOnClickListener {
-            onBackPressedDispatcher.onBackPressed()
-        }
-
-        //General
-        binding.readerSettingsSourceName.isChecked = settings.showSource
-        binding.readerSettingsSourceName.setOnCheckedChangeListener { _, isChecked ->
-            settings.showSource = isChecked
-            saveData(reader, settings)
-        }
-        
-        binding.readerSettingsSystemBars.isChecked = settings.showSystemBars
-        binding.readerSettingsSystemBars.setOnCheckedChangeListener { _, isChecked ->
-            settings.showSystemBars = isChecked
-            saveData(reader, settings)
-        }
-        
-        binding.readerSettingsAutoWebToon.isChecked = settings.autoDetectWebtoon
-        binding.readerSettingsAutoWebToon.setOnCheckedChangeListener { _, isChecked ->
-            settings.autoDetectWebtoon = isChecked
-            saveData(reader, settings)
-        }
-
-        //Default
-        val layoutList = listOf(
-            binding.readerSettingsPaged,
-            binding.readerSettingsContinuousPaged,
-            binding.readerSettingsContinuous
-        )
-
-        binding.readerSettingsLayoutText.text = resources.getStringArray(R.array.manga_layouts)[settings.default.layout.ordinal]
-        var selectedLayout = layoutList[settings.default.layout.ordinal]
-        selectedLayout.alpha = 1f
-
-        layoutList.forEachIndexed { index, imageButton ->
-            imageButton.setOnClickListener {
-                selectedLayout.alpha = 0.33f
-                selectedLayout = imageButton
-                selectedLayout.alpha = 1f
-                settings.default.layout = CurrentReaderSettings.Layouts[index]?:CurrentReaderSettings.Layouts.CONTINUOUS
-                binding.readerSettingsLayoutText.text = resources.getStringArray(R.array.manga_layouts)[settings.default.layout.ordinal]
-                saveData(reader, settings)
+        settingsPage(R.string.reader_settings, R.drawable.ic_round_reader_settings) {
+            var prefs by remember {
+                mutableStateOf(loadData<ReaderSettings>("reader_settings", this, false) ?: ReaderSettings())
+            }
+            fun commit(next: ReaderSettings) {
+                prefs = next
+                saveData("reader_settings", next, this)
+            }
+            val defaults = prefs.default
+            fun update(next: CurrentReaderSettings) = commit(prefs.copy(default = next))
+            SettingsGroup(R.string.general) {
+                SettingsToggle(R.string.source_info, prefs.showSource) { commit(prefs.copy(showSource = it)) }
+                SettingsToggle(R.string.show_system_bars, prefs.showSystemBars) { commit(prefs.copy(showSystemBars = it)) }
+            }
+            SettingsGroup(R.string.default_settings) {
+                SettingsToggle(R.string.auto_detect_webtoon, prefs.autoDetectWebtoon) { commit(prefs.copy(autoDetectWebtoon = it)) }
+                ChoiceRow(R.string.layout, resources.getStringArray(R.array.manga_layouts).toList(),
+                    defaults.layout.ordinal) { update(defaults.copy(layout = CurrentReaderSettings.Layouts.entries[it])) }
+                ChoiceRow(R.string.direction, resources.getStringArray(R.array.manga_directions).toList(),
+                    defaults.direction.ordinal) { update(defaults.copy(direction = CurrentReaderSettings.Directions.entries[it])) }
+                val dual = CurrentReaderSettings.DualPageModes.entries
+                ChoiceRow(R.string.dual_page, dual.map { it.name }, defaults.dualPageMode.ordinal) {
+                    update(defaults.copy(dualPageMode = dual[it]))
+                }
+                SettingsToggle(R.string.over_scroll, defaults.overScrollMode) { update(defaults.copy(overScrollMode = it)) }
+                SettingsToggle(R.string.true_colors, defaults.trueColors) { update(defaults.copy(trueColors = it)) }
+                SettingsToggle(R.string.image_rotation, defaults.rotation) { update(defaults.copy(rotation = it)) }
+                SettingsToggle(R.string.crop_borders, defaults.cropBorders) { update(defaults.copy(cropBorders = it)) }
+                SettingsToggle(R.string.spaced_pages, defaults.padding) { update(defaults.copy(padding = it)) }
+                SettingsToggle(R.string.hide_page_numbers, defaults.hidePageNumbers) { update(defaults.copy(hidePageNumbers = it)) }
+                SettingsToggle(R.string.horizontal_scroll_bar, defaults.horizontalScrollBar) { update(defaults.copy(horizontalScrollBar = it)) }
+                SettingsToggle(R.string.keep_screen_on, defaults.keepScreenOn) { update(defaults.copy(keepScreenOn = it)) }
+                SettingsToggle(R.string.volume_buttons, defaults.volumeButtons) { update(defaults.copy(volumeButtons = it)) }
+                SettingsToggle(R.string.wrap_images, defaults.wrapImages) { update(defaults.copy(wrapImages = it)) }
+                SettingsToggle(R.string.image_long_clicking, defaults.longClickImage) { update(defaults.copy(longClickImage = it)) }
+            }
+            SettingsGroup(R.string.update_progress) {
+                SettingsToggle(R.string.ask_update_progress_manga, prefs.askIndividual) { commit(prefs.copy(askIndividual = it)) }
+                SettingsToggle(R.string.ask_update_progress_doujin, prefs.updateForH) {
+                    if (it) snackString(getString(R.string.very_bold))
+                    commit(prefs.copy(updateForH = it))
+                }
             }
         }
-
-        binding.readerSettingsDirectionText.text = resources.getStringArray(R.array.manga_directions)[settings.default.direction.ordinal]
-        binding.readerSettingsDirection.rotation = 90f * (settings.default.direction.ordinal)
-        binding.readerSettingsDirection.setOnClickListener {
-            settings.default.direction = CurrentReaderSettings.Directions[settings.default.direction.ordinal + 1] ?: CurrentReaderSettings.Directions.TOP_TO_BOTTOM
-            binding.readerSettingsDirectionText.text = resources.getStringArray(R.array.manga_directions)[settings.default.direction.ordinal]
-            binding.readerSettingsDirection.rotation = 90f * (settings.default.direction.ordinal)
-            saveData(reader, settings)
-        }
-
-        val dualList = listOf(
-            binding.readerSettingsDualNo,
-            binding.readerSettingsDualAuto,
-            binding.readerSettingsDualForce
-        )
-
-        binding.readerSettingsDualPageText.text = settings.default.dualPageMode.toString()
-        var selectedDual = dualList[settings.default.dualPageMode.ordinal]
-        selectedDual.alpha = 1f
-
-        dualList.forEachIndexed { index, imageButton ->
-            imageButton.setOnClickListener {
-                selectedDual.alpha = 0.33f
-                selectedDual = imageButton
-                selectedDual.alpha = 1f
-                settings.default.dualPageMode = CurrentReaderSettings.DualPageModes[index] ?: CurrentReaderSettings.DualPageModes.Automatic
-                binding.readerSettingsDualPageText.text = settings.default.dualPageMode.toString()
-                saveData(reader, settings)
-            }
-        }
-        binding.readerSettingsTrueColors.isChecked = settings.default.trueColors
-        binding.readerSettingsTrueColors.setOnCheckedChangeListener { _, isChecked ->
-            settings.default.trueColors = isChecked
-            saveData(reader, settings)
-        }
-
-        binding.readerSettingsCropBorders.isChecked = settings.default.cropBorders
-        binding.readerSettingsCropBorders.setOnCheckedChangeListener { _, isChecked ->
-            settings.default.cropBorders = isChecked
-            saveData(reader, settings)
-        }
-
-        binding.readerSettingsImageRotation.isChecked = settings.default.rotation
-        binding.readerSettingsImageRotation.setOnCheckedChangeListener { _, isChecked ->
-            settings.default.rotation = isChecked
-            saveData(reader, settings)
-        }
-
-        binding.readerSettingsHorizontalScrollBar.isChecked = settings.default.horizontalScrollBar
-        binding.readerSettingsHorizontalScrollBar.setOnCheckedChangeListener { _, isChecked ->
-            settings.default.horizontalScrollBar = isChecked
-            saveData(reader, settings)
-        }
-        binding.readerSettingsPadding.isChecked = settings.default.padding
-        binding.readerSettingsPadding.setOnCheckedChangeListener { _, isChecked ->
-            settings.default.padding = isChecked
-            saveData(reader, settings)
-        }
-
-        binding.readerSettingsKeepScreenOn.isChecked = settings.default.keepScreenOn
-        binding.readerSettingsKeepScreenOn.setOnCheckedChangeListener { _, isChecked ->
-            settings.default.keepScreenOn = isChecked
-            saveData(reader, settings)
-        }
-
-        binding.readerSettingsHidePageNumbers.isChecked = settings.default.hidePageNumbers
-        binding.readerSettingsHidePageNumbers.setOnCheckedChangeListener { _, isChecked ->
-            settings.default.hidePageNumbers = isChecked
-            saveData(reader, settings)
-        }
-
-        binding.readerSettingsOverscroll.isChecked = settings.default.overScrollMode
-        binding.readerSettingsOverscroll.setOnCheckedChangeListener { _,isChecked ->
-            settings.default.overScrollMode = isChecked
-            saveData(reader, settings)
-        }
-
-        binding.readerSettingsVolumeButton.isChecked = settings.default.volumeButtons
-        binding.readerSettingsVolumeButton.setOnCheckedChangeListener { _,isChecked ->
-            settings.default.volumeButtons = isChecked
-            saveData(reader, settings)
-        }
-
-        binding.readerSettingsWrapImages.isChecked = settings.default.wrapImages
-        binding.readerSettingsWrapImages.setOnCheckedChangeListener { _,isChecked ->
-            settings.default.wrapImages = isChecked
-            saveData(reader, settings)
-        }
-
-        binding.readerSettingsLongClickImage.isChecked = settings.default.longClickImage
-        binding.readerSettingsLongClickImage.setOnCheckedChangeListener { _,isChecked ->
-            settings.default.longClickImage = isChecked
-            saveData(reader, settings)
-        }
-        
-        //Update Progress
-        binding.readerSettingsAskUpdateProgress.isChecked = settings.askIndividual
-        binding.readerSettingsAskUpdateProgress.setOnCheckedChangeListener { _, isChecked ->
-            settings.askIndividual = isChecked
-            saveData(reader, settings)
-        }
-        binding.readerSettingsAskUpdateDoujins.isChecked = settings.updateForH
-        binding.readerSettingsAskUpdateDoujins.setOnCheckedChangeListener { _, isChecked ->
-            settings.updateForH = isChecked
-            if (isChecked) snackString(getString(R.string.very_bold))
-            saveData(reader, settings)
-        }
-
     }
 }

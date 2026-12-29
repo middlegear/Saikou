@@ -1,38 +1,30 @@
 package ani.saikou.settings
 
-import android.view.LayoutInflater
-import android.view.ViewGroup
-import androidx.recyclerview.widget.RecyclerView
-import ani.saikou.databinding.ItemDeveloperBinding
-import ani.saikou.loadData
-import ani.saikou.loadImage
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
 import ani.saikou.openLinkInBrowser
-import ani.saikou.setAnimation
+import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
+import com.bumptech.glide.integration.compose.GlideImage
 
-class DevelopersAdapter(private val developers: Array<Developer>) :
-    RecyclerView.Adapter<DevelopersAdapter.DeveloperViewHolder>() {
-    private val uiSettings = loadData<UserInterfaceSettings>("ui_settings") ?: UserInterfaceSettings()
-
-    inner class DeveloperViewHolder(val binding: ItemDeveloperBinding) : RecyclerView.ViewHolder(binding.root) {
-        init {
-            itemView.setOnClickListener {
-                openLinkInBrowser(developers[bindingAdapterPosition].url)
+@OptIn(ExperimentalGlideComposeApi::class)
+@Composable
+internal fun Contributors(people: Array<Developer>) {
+    people.forEach { person ->
+        Row(Modifier.fillMaxWidth().clickable { openLinkInBrowser(person.url) }
+            .padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            GlideImage(model = person.pfp, contentDescription = null, modifier = Modifier.size(40.dp).clip(CircleShape))
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text(person.name, style = MaterialTheme.typography.titleMedium)
+                Text(person.role, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
-
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): DeveloperViewHolder {
-        return DeveloperViewHolder(ItemDeveloperBinding.inflate(LayoutInflater.from(parent.context), parent, false))
-    }
-
-    override fun onBindViewHolder(holder: DeveloperViewHolder, position: Int) {
-        val b = holder.binding
-        setAnimation(b.root.context, b.root, uiSettings)
-        val dev = developers[position]
-        b.devName.text = dev.name
-        b.devProfile.loadImage(dev.pfp)
-        b.devRole.text = dev.role
-    }
-
-    override fun getItemCount(): Int = developers.size
 }

@@ -59,87 +59,99 @@ object AppUpdater {
     }
 
 
+    internal suspend fun findUpdate(context: Context, force: Boolean = false): UpdateState.Available? {
+        val repo = context.getString(R.string.repo)
+
+        val response = client.get("https://api.github.com/repos/$repo/releases")
+        val responseText = response.text
+
+        if (responseText.contains("rate limit exceeded", ignoreCase = true)) {
+            throw Exception("GitHub API rate limit exceeded. Please try again later.")
+        }
+
+        val jsonElements = ani.saikou.Mapper.json.parseToJsonElement(responseText)
+        if (jsonElements !is JsonArray) {
+            throw Exception("GitHub API response is not a valid list (possible rate limit or invalid repo)")
+        }
+
+        val releases = jsonElements.mapNotNull {
+            try {
+                ani.saikou.Mapper.json.decodeFromJsonElement<GithubResponse>(it)
+            } catch (e: Exception) {
+                null
+            }
+        }
+
+        if (releases.isEmpty()) {
+            throw Exception("No releases found for repository '$repo'")
+        }
+
+        val selectedRelease: GithubResponse = if (BuildConfig.DEBUG) {
+            releases.filter { it.prerelease && !it.draft }
+                .maxByOrNull { it.createdAt?.toTimestamp() ?: 0L }
+                ?: throw Exception("No beta releases available")
+        } else {
+            releases.filter { !it.prerelease && !it.draft }
+                .maxByOrNull { it.createdAt?.toTimestamp() ?: 0L }
+                ?: throw Exception("No stable releases available")
+        }
+
+        val changelog = selectedRelease.body ?: ""
+        val rawTag = selectedRelease.tagName ?: ""
+        val version = rawTag.substringAfter("v", "").ifEmpty { rawTag }
+        if (version.isBlank()) throw Exception("Invalid version tag: '$rawTag'")
+
+        val remoteTime = selectedRelease.createdAt?.toTimestamp() ?: 0L
+
+        val downloadUrl = selectedRelease.assets
+            ?.firstOrNull {
+                it.browserDownloadURL?.endsWith(".apk", ignoreCase = true) == true
+            }
+            ?.browserDownloadURL
+            ?: "https://github.com/$repo/releases/tag/v$version"
+
+        val isActualUpdate = if (BuildConfig.DEBUG) {
+            remoteTime > BuildConfig.BUILD_TIME && BuildConfig.VERSION_NAME != version
+        } else {
+            compareVersion(version)
+        }
+
+        val dontShow = loadData<Boolean>("dont_ask_for_update_$version", context, toast = false) ?: false
+
+        if (!isActualUpdate || (dontShow && !force)) return null
+        return UpdateState.Available(version = version, changelog = changelog, downloadUrl = downloadUrl)
+    }
+
+    @Volatile var verified = false
+        private set
+
     suspend fun check(context: Context, force: Boolean = false) {
+        fun allowed() = force || UpdateWorker.automatic(context)
+        if (!allowed()) return
+        verified = false
 
         dismissedVersion = null
         _updateState.value = UpdateState.Checking
 
         val startTime = System.currentTimeMillis()
         val minDelay = 2000L
-        val repo = context.getString(R.string.repo)
-
         try {
-            val response = client.get("https://api.github.com/repos/$repo/releases")
-            val responseText = response.text
-
-            if (responseText.contains("rate limit exceeded", ignoreCase = true)) {
-                throw Exception("GitHub API rate limit exceeded. Please try again later.")
-            }
-
-            val jsonElements = ani.saikou.Mapper.json.parseToJsonElement(responseText)
-            if (jsonElements !is JsonArray) {
-                throw Exception("GitHub API response is not a valid list (possible rate limit or invalid repo)")
-            }
-
-            val releases = jsonElements.mapNotNull {
-                try {
-                    ani.saikou.Mapper.json.decodeFromJsonElement<GithubResponse>(it)
-                } catch (e: Exception) {
-                    null
-                }
-            }
-
-            if (releases.isEmpty()) {
-                throw Exception("No releases found for repository '$repo'")
-            }
-
-            val selectedRelease: GithubResponse = if (BuildConfig.DEBUG) {
-                releases.filter { it.prerelease && !it.draft }
-                    .maxByOrNull { it.createdAt?.toTimestamp() ?: 0L }
-                    ?: throw Exception("No beta releases available")
-            } else {
-                releases.filter { !it.prerelease && !it.draft }
-                    .maxByOrNull { it.createdAt?.toTimestamp() ?: 0L }
-                    ?: throw Exception("No stable releases available")
-            }
-
-            val changelog = selectedRelease.body ?: ""
-            val rawTag = selectedRelease.tagName ?: ""
-            val version = rawTag.substringAfter("v", "").ifEmpty { rawTag }
-            if (version.isBlank()) throw Exception("Invalid version tag: '$rawTag'")
-
-            val remoteTime = selectedRelease.createdAt?.toTimestamp() ?: 0L
-
-            val downloadUrl = selectedRelease.assets
-                ?.firstOrNull {
-                    it.browserDownloadURL?.endsWith(".apk", ignoreCase = true) == true
-                }
-                ?.browserDownloadURL
-                ?: "https://github.com/$repo/releases/tag/v$version"
-
-            val isActualUpdate = if (BuildConfig.DEBUG) {
-                remoteTime > BuildConfig.BUILD_TIME && BuildConfig.VERSION_NAME != version
-            } else {
-
-                compareVersion(version)
-            }
-
-            val dontShow = loadData<Boolean>("dont_ask_for_update_$version") ?: false
-
+            val availableState = findUpdate(context, force)
             val elapsedTime = System.currentTimeMillis() - startTime
             if (elapsedTime < minDelay) {
                 delay((minDelay - elapsedTime).milliseconds)
             }
 
-            if (isActualUpdate && (!dontShow || force)) {
-                val availableState = UpdateState.Available(
-                    version = version,
-                    changelog = changelog,
-                    downloadUrl = downloadUrl
-                )
+            if (!allowed()) {
+                _updateState.compareAndSet(UpdateState.Checking, UpdateState.Idle)
+                return
+            }
+            if (availableState != null) {
                 lastAvailableState = availableState
                 _updateState.value = availableState
             } else {
+                verified = true
+                UpdateWorker.clear(context)
                 _updateState.value = UpdateState.Idle
             }
         } catch (e: Exception) {
@@ -154,7 +166,7 @@ object AppUpdater {
                 e.localizedMessage ?: "Failed to check for updates"
             }
 
-            _updateState.value = UpdateState.Error(errorMessage)
+            _updateState.value = if (allowed()) UpdateState.Error(errorMessage) else UpdateState.Idle
         }
     }
 

@@ -82,9 +82,7 @@ class AnilistHomeViewModel : ViewModel() {
         val fetchedGenres = Anilist.query.getGenresAndTags(activity)
         genres.postValue(fetchedGenres)
 
-        if (loadData<Boolean>("check_update") != false) {
-            AppUpdater.check(activity, force = false)
-        }
+        AppUpdater.check(activity, force = false)
     }
 
     val empty = MutableLiveData<Boolean>(null)

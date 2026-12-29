@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.PowerManager
 import android.net.ConnectivityManager
 import androidx.core.app.NotificationCompat
 import androidx.work.*
@@ -42,16 +43,37 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         file.absolutePath
     }
 
-    private fun notification(): ForegroundInfo {
+    private fun notification(active: List<Download>): ForegroundInfo {
         val context = applicationContext
         val channel = "offline-episodes"
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(channel, "Downloads", NotificationManager.IMPORTANCE_LOW)
         )
-        val open = PendingIntent.getActivity(context, 0, Intent(context, DownloadsActivity::class.java),
+        val first = active.first()
+        val open = PendingIntent.getActivity(context, first.tab.ordinal,
+            Intent(context, DownloadsActivity::class.java).putExtra("manga", first.manga),
             PendingIntent.FLAG_IMMUTABLE)
+        val byTitle = active.groupBy { it.title }.mapValues { (_, items) ->
+            items.joinToString(", ") { it.label }
+        }
+        val downloading = context.getString(R.string.downloading)
         val notification = NotificationCompat.Builder(context, channel)
-            .setContentTitle("Saikou downloads").setContentText("Tap to view progress")
+            .setContentTitle(byTitle.keys.joinToString(", "))
+            .apply {
+                if (byTitle.size == 1) {
+                    val labels = byTitle.values.single()
+                    setSubText(downloading)
+                    setContentText(labels)
+                    setStyle(NotificationCompat.BigTextStyle().bigText(labels))
+                } else {
+                    setContentText(downloading)
+                    val inbox = NotificationCompat.InboxStyle().setBigContentTitle(downloading)
+                    byTitle.forEach { (title, labels) -> inbox.addLine("$title · $labels") }
+                    setStyle(inbox)
+                }
+            }
+            .setOnlyAlertOnce(true).setShowWhen(false)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setSmallIcon(R.drawable.ic_round_download_24).setContentIntent(open)
             .setOngoing(true).setProgress(0, 0, true).build()
         return if (Build.VERSION.SDK_INT >= 29)
@@ -62,13 +84,20 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
     private val metadataLock = Mutex()
     private val metadata = mutableMapOf<Int, Map<String, ani.saikou.media.anime.Episode>>()
 
-    override suspend fun doWork(): Result = Downloads.workerLock.withLock { runQueue() }
+    private class IdleInterruption(cause: Exception) : Exception(cause)
+
+    override suspend fun doWork(): Result = try {
+        Downloads.workerLock.withLock { runQueue() }
+    } catch (_: IdleInterruption) {
+        // Leave unfinished items queued. WorkManager backs off until it can run again.
+        Result.retry()
+    }
 
     private suspend fun runQueue(): Result = withContext(Dispatchers.IO) {
         Downloads.load(applicationContext)
-        if (Downloads.items.value.none { it.state == "Queued" }) return@withContext Result.success()
+        val first = Downloads.items.value.firstOrNull { it.state == "Queued" } ?: return@withContext Result.success()
         try {
-            setForeground(notification())
+            setForeground(notification(listOf(first)))
         } catch (e: IllegalStateException) {
             ensureActive()
             android.util.Log.w("SaikouDownloads", "Foreground download start deferred", e)
@@ -80,6 +109,19 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         // Manga requests are paced separately by MangaRequests.
         val slots = Semaphore(segmentLimit)
         val activeTransfers = Downloads.transfers.distinctUntilChangedBy { it.keys }
+        // Track membership separately from byte progress, including when only one transfer remains.
+        val updates = launch {
+            combine(Downloads.items, activeTransfers) { items, running ->
+                items.filter { it.state == "Queued" && it.id in running }
+            }.filter { it.isNotEmpty() }.distinctUntilChanged().collect { active ->
+                try {
+                    setForeground(notification(active))
+                } catch (e: IllegalStateException) {
+                    ensureActive()
+                    android.util.Log.w("SaikouDownloads", "Could not refresh download notification", e)
+                }
+            }
+        }
         while (true) {
             ensureActive()
             // Refill free slots immediately, including items added during a running batch.
@@ -111,6 +153,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 }
             }
         }
+        updates.cancelAndJoin()
         Result.success()
     }
 
@@ -182,11 +225,21 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             if (!item.novel) cacheArtwork(applicationContext, enriched)
             Downloads.finish(applicationContext, item, enriched.copy(extension = extension), output)
             val saved = Downloads.items.value.find { it.id == item.id && it.ready }
-            if (saved != null) item.workspace.deleteRecursively()
+            if (saved != null) {
+                item.workspace.deleteRecursively()
+                if (!saved.novel) DownloadCompletionNotifications.show(applicationContext, saved)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
+            val power = applicationContext.getSystemService(PowerManager::class.java)
+            if (power?.isDeviceIdleMode == true && !power.isIgnoringBatteryOptimizations(applicationContext.packageName)
+                && e is java.io.IOException && e !is java.io.FileNotFoundException
+                && e !is HlsDownload.HttpError && e !is javax.net.ssl.SSLException
+            ) {
+                throw IdleInterruption(e)
+            }
             val reason = when (e) {
                 is TransferError, is TorrentDownloadError, is MangaDownloadError -> e.message!!
                 is HlsDownload.HttpError -> "Server returned ${e.status}"

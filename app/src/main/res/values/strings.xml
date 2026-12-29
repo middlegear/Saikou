@@ -4,6 +4,9 @@
     <string name="preference_file_key" translatable="false">saikouprefs</string>
 
     <string name="app_name">Saikou</string>
+    <string name="download_sleep_title">Keep downloading while your phone sleeps?</string>
+    <string name="download_sleep_hint">Android may pause downloads during deep sleep. To help keep them running, choose All apps in battery settings, select Saikou, then choose Don’t optimize. This may use more battery.</string>
+    <string name="download_battery_settings">Open settings</string>
     <string name="slogan">The Best Anime &amp; Manga app for Android.</string>
 
     <string name="login">Login</string>
@@ -234,14 +237,14 @@
     <string name="auto_skip_fillers_info">Skips filler episodes when going to next episode.</string>
 
     <string name="update_progress">Update Progress</string>
-    <string name="ask_update_progress_anime">Ask for each Anime \"Individually\"</string>
-    <string name="ask_update_progress_manga">Ask for each Manga \"Individually\"</string>
+    <string name="ask_update_progress_anime">Ask before updating each anime</string>
+    <string name="ask_update_progress_manga">Ask before updating each manga</string>
     <string name="ask_update_progress_info_ep">Turning off will always automatically update progress when the episode is watched.</string>
     <string name="ask_update_progress_info_chap">Turning off will always automatically update progress when the chapter is read.</string>
     <string name="ask_update_progress_hentai">Update Progress for Hentai</string>
     <string name="ask_update_progress_doujin">Update Progress for Doujins</string>
     <string name="very_bold">very bold of you sar</string>
-    <string name="watch_complete_percentage">Watch Update Percentage</string>
+    <string name="watch_complete_percentage">Update progress after watching</string>
     <string name="watch_complete_percentage_info">The percentage at which your Anilist progress should be updated after watching an episode. \nThis also sets the \% for when to preload links for the next episode.</string>
 
     <string name="behaviour">Behaviour</string>
@@ -252,7 +255,7 @@
     <string name="double_tap">Double tap to Seek</string>
     <!--    <string name="double_tap_info">Turning off will show fast forward &amp; rewind buttons</string>-->
     <!--    <string name="fast_forward">Fast Forward</string>-->
-    <string name="seek_time">Seek Time</string>
+    <string name="seek_time">Double-tap seek time</string>
     <string name="seek_time_info">Amount of time in seconds for double tap gestures.</string>
     <string name="skip_time">Skip Time</string>
     <string name="skip_time_info">Setting to 0, hides the Skip Button.</string>
@@ -283,7 +286,7 @@
     <string name="torrent_enable_encryption_desc">Obfuscates BitTorrent traffic to prevent ISP throttling.</string>
 
     <string name="torrent_stats_title">Metrics</string>
-    <string name="torrent_enable_stats">Enable Statistics</string>
+    <string name="torrent_enable_stats">Show torrent stats in the player</string>
     <string name="torrent_enable_stats_desc">Displays speed and swarm metrics in the player during playback.</string>
 
     <string name="torrent_back_button_desc">Navigate back</string>
@@ -360,7 +363,7 @@
     <string name="horizontal_scroll_bar">Horizontal Scroll Bar</string>
     <string name="dual_page">Dual Page</string>
     <string name="dual_page_info">Shows 2 Images in 1 page, will look weird if the images aren\'t the same size</string>
-    <string name="true_colors">True Colors</string>
+    <string name="true_colors">Use 32-bit color</string>
     <string name="true_colors_info">(32-bit color Mode) Reduces Banding on the images, may affect performance.</string>
     <string name="image_rotation">Image Rotation</string>
     <string name="hide_page_numbers">Hide Page Numbers</string>
@@ -370,7 +373,7 @@
     <string name="over_scroll">Over Scroll to Next/Previous Chapter</string>
     <string name="volume_buttons">Change pages with Volume Buttons</string>
     <string name="list_private">Private</string>
-    <string name="wrap_images">Wrap Images</string>
+    <string name="wrap_images">Wrap images to reduce gaps</string>
     <string name="wrap_images_info">Mostly useful for larger devices, removes space between images, if they exist.</string>
     <string name="reload">Reload</string>
     <string name="share">Share</string>
@@ -400,9 +403,12 @@
     <string name="always_continue_shows">Always continue Shows</string>
     <!--    <string name="timestamp_proxy_desc">Useful if you are getting Handshake Fails</string>-->
     <!--    <string name="timestamp_proxy">Use Proxy for Timestamps</string>-->
-    <string name="timestamp_provider">Alternative API</string>
+    <string name="timestamp_provider">Use TheIntroDB for timestamps</string>
     <string name="timestamp_provider_desc">Use TheIntroDB.org for timestamps.</string>
-    <string name="check_app_updates">Always check for App Updates</string>
+    <string name="check_app_updates">Check automatically</string>
+    <string name="release_channel">Updates</string>
+    <string name="release_title">Saikou %1$s is available</string>
+    <string name="release_message">Tap to see what’s new and update Saikou.</string>
     <string name="author">Author</string>
     <string name="forks">Forks</string>
     <string name="faq">FAQ</string>
@@ -594,57 +600,6 @@
 
     <string name="male">Male</string>
     <string name="female">Female</string>
-
-    <string name="question_1">What is Saikou?\n Why should you use Saikou?</string>
-    <string name="answer_1">Saikou is crafted based on simplistic yet state-of-the-art elegance. It is an Anilist only client, which also lets you stream-download Anime &amp; Manga. We plan on adding MyAnimeList support very soon.\nSaikou (最高; Sai-kō) literally means the best in Japanese. Well, we would like to say this is the best open source app for anime and manga on Android, but hey, Try it out yourself &amp; judge!</string>
-
-    <string name="question_2">What are some features of Saikou?</string>
-    <string name="answer_2">Some mentionable features of Saikou are\n\n- Easy and functional way to both, watch anime and read manga and light novels, Ad Free.\n- A completely open source app with a nice UI &amp; Animations\n- The most Efficient scraping for anime and manga from multiple sources. (Spoiler Alert : No web-views were harmed)\n- Synchronize anime and manga real-time with AniList. Easily categorize anime and manga based on your current status. (Powered by AniList)\n- Find all shows using thoroughly and frequently updated list of all trending, popular and ongoing anime based on scores.\n- View extensive details about anime shows, movies and manga titles. It also features ability to countdown to the next episode of airing anime. (Powered by AniList &amp; MyAnimeList)</string>
-
-    <string name="question_3">What are Artifacts?</string>
-    <string name="answer_3">Whenever a developer commits or pull requests a feature or fix, GitHub automatically makes an APK file for you to use. This APK is called an Artifact. Artifacts through pull requests may or may not be added to the main release of the app. Artifacts have a higher chance of having bugs and glitches. To know if new artifacts are available, star the saikou repository and turn on notifications\n\nTo download an Artifact:\n1) Sign In/Up in GitHub\n2) Go to saikou\n3) Go to actions\n4) Press on the workflow run you want to download the artifact of.\n5) Press on artifact\n6) Extract the file using a zip extractor\n7) Install and enjoy.</string>
-
-    <string name="question_4">Is Saikou available for PC?</string>
-    <string name="answer_4">Currently no (for both Windows and Linux). There isn\'t any estimation when it will be available. But you can download any Android emulator and run Saikou on it. For Windows 11 users, they can use the Windows Subsystem for Android (WSA) to run Saikou in Windows.</string>
-
-    <string name="question_5">Is Saikou available for iOS?</string>
-    <string name="answer_5">Saikou for iOS is now under development with the name "SaikouS". You can download the builds uploaded by the respective developer from our [discord server](https://discord.gg/2T7TunuwFZ). \n\nPress [here](https://github.com/5H4D0WILA/SaikouS) if you want to check out the GitHub Repository.</string>
-
-    <string name="question_6">Why are my stats not updating?</string>
-    <string name="answer_6">This is because it updates every 48 hours automatically (by Anilist). If you really need to update your stats, you can force update your stats after going to this [link](https://anilist.co/settings/lists).</string>
-
-    <string name="question_7">How to download Episodes?</string>
-    <string name="answer_7">Select an episode and tap the download icon beside your preferred quality. Open Downloads to watch it offline.</string>
-
-    <string name="question_8">How to download Manga Chapters?</string>
-    <string name="answer_8">Download chapters from the chapter list, then open the Manga tab in Downloads to read them offline.</string>
-
-    <string name="question_9">How to enable NSFW content?</string>
-    <string name="answer_9">You can enable nsfw content by enabling 18+ contents from this [link](https://anilist.co/settings/media).</string>
-
-    <string name="question_10">How to import my MAL/Kitsu list to Anilist?</string>
-    <string name="answer_10">Here is how you do it,\n\nExport:\n\n1. Go to this [link](https://malscraper.azurewebsites.net).\n2. Give your Kitsu/MAL username and download both anime and manga list. (They will be in XML format)\nNote: You have to write the username of the tracker you selected\n\nImport:\n\n1. After exporting your anime and manga list from Kitsu/MAL, now go [here](https://anilist.co/settings/import) \n2. Select/drop the anime XML file on the box above.\n|→Select/drop the manga XML file on the box below.</string>
-
-    <string name="question_11">How to import my Anilist/Kitsu list to MAL?</string>
-    <string name="answer_11">Here is how you do it,\n\nExport:\n\n1. Go to this [link](https://malscraper.azurewebsites.net/). \n2. Give your Anilist username/Kitsu ID in the \'Username/Kitsu User ID\' box. \n3. Select list type and enable \'update_on_import\'. \n4. Download the file; it will be in .xml format. Be sure to download both Anime and Manga lists.\n\nImport:\n1. To import it in your MAL account, go to this [link](https://myanimelist.net/import.php) and choose \'MyAnimeList Import\' as import type. \n2. Press on \'Choose File\'and select the downloaded anime/manga list XML file. \n3. Press on \'Import Data\'. \nCongratulations, you just imported the selected list to your MAL account.</string>
-
-    <string name="question_12">Why can\'t I find a specific anime/manga title?</string>
-    <string name="answer_12">Let\'s say you are looking for Castlevania in Saikou. But Anilist doesn\'t have it, so Saikou doesn\'t either.\nA solution to the above problem is as follows:\n1) Go to any anime that\'s not in your list.\n2) Go to the watch section.\n3) Select any source and press on the \'Wrong Title?\'.\n4) Now search for Castlevania (The anime you were looking for) and select it.\n5) ENJOY!\n\nIf you can\'t find the anime even through these steps, then that\'s bad luck for you, bud. Even that source doesn\'t have it. Try a different source.</string>
-
-    <string name="question_13">How to fix sources selecting a completely wrong title?</string>
-    <string name="answer_13">Saikou itself doesn\'t host anything but relies on other sources. When showing the episodes, it chooses the 1st result given by the source after searching for the title. Saikou has no way of detecting if that\'s legit or not. So, for this, we have the \'Wrong Title?\' just below the source name(above layouts). You can choose the correct result/title by pressing on it and enjoy its episodes.</string>
-
-    <string name="question_14">How to read coloured mangas?</string>
-    <string name="answer_14">Are you in search of coloured manga? Sorry to break it to you but an extremely small amount of mangas have coloured version. Those which has a coloured version is also available in Saikou. Let\'s say you want to read the coloured version of chainsaw man. Then follow the below steps ↓\n\n1) Go to Chainsaw Man\n2) Press on \'Read\'\n3) Select any working source\n4) Press on \'Wrong Title\'\n5) Select the colored version chainsaw man\n6) Enjoy\n\nNote: Many sources don\'t have the coloured version available even if it\'s available somewhere on the internet. So try a different source. If none of the sources have it, then a coloured version of your desired manga simply doesn\'t exist. If you can find it on any manga site on the internet, you can suggest that site through the Discord server.</string>
-
-    <string name="question_15">Handshake fails? Why are no timestamps not loading?</string>
-    <string name="answer_15">You can fix this issue by enabling \'Proxy\' from \n\`Settings > Anime > Player Settings > Timestamps > Proxy\`.\nIf the timestamps are still not loading but the handshake failed popup is fixed, then the episode you are watching just doesn\'t have timestamps yet for it.</string>
-
-    <string name="question_16">Having trouble with a source?</string>
-    <string name="answer_16">Some basic fixes would be :\n\n• Restart the app. \n• Use a different DNS from your settings, preferably, CloudFlare. \n• VPN might work as well. \n\nIf you refuse to try the above steps then just use a different source.\n\nNote: Allanime fixes itself most of the time.</string>
-
-    <string name="question_17">Some useful tips and tricks</string>
-    <string name="answer_17">The following presents some tips and tricks you may or may not know about - \n \n \n - By hold pressing the Saikou logo in settings, you can check if there are any new updates manually. \n \n - Hold pressing an error message/tag/synonym or title will copy it. \n \n - You can open an episode with other apps by hold pressing any server for that episode. This helps in streaming the episode using other video players. \n \n - You can set up custom lists using this [link](https://anilist.co/settings/lists). (you need to be signed in) \n \n - If your episode/chapter is not being progressed automatically after you finish watching/reading it, then hold press the status bar(planning/repeating/watching button) of that anime/manga. The next time you start a chapter/finish an episode, you will stumble upon a popup. Press yes there. </string>
 
 
     <string name="subscribed_notification">Subscribed! Receiving notifications, when new episodes are released on %1$s.</string>

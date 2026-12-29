@@ -63,7 +63,7 @@ class DownloadsActivity : AppCompatActivity() {
         setContent {
             SaikouTheme(forceDarkTheme = darkMode) {
                 CompositionLocalProvider(LocalDownloadMotion provides motion) {
-                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    Surface(Modifier.fillMaxSize(), color = ani.saikou.settings.settingsBackground, contentColor = MaterialTheme.colorScheme.onBackground) {
                         val entrance = remember {
                             MutableTransitionState(savedInstanceState != null || motion.normal == 0).apply {
                                 targetState = true
