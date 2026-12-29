@@ -14,6 +14,7 @@
 - **Graphql** — Aggressive caching invalidated when TTL is reached or mutation to user entry list.
 - **P2P:** The notification now reads “P2P service is active”.
 - **Discord:** Reuse the saved avatar when reopening Accounts.
+- **Settings:** Re-written in compose.
 
 ### Fixes
 - **Playback** — Fixed audio switching to the wrong language when track order changed between episodes.
