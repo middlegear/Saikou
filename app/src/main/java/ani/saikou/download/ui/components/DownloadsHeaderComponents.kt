@@ -21,7 +21,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -29,27 +32,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ani.saikou.R
-import ani.saikou.compose.BgBlack
 import ani.saikou.download.DownloadFilter
 import ani.saikou.download.MediaTypeTab
 import ani.saikou.download.ui.LocalDownloadMotion
 import kotlin.math.roundToInt
 
-/**
- * Consistent card surface matching Saikou's dark (#1C1C1C) and light (#FFFFFF) palettes
- * while respecting SaikouTheme's explicit dark/light setting instead of raw XML night qualifiers.
- */
 internal val downloadCardColor: Color
     @Composable
-    get() = if (MaterialTheme.colorScheme.background == BgBlack) {
-        MaterialTheme.colorScheme.surfaceVariant
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLowest
-    }
+    get() = androidx.compose.ui.res.colorResource(R.color.nav_bg)
 
 internal val downloadMutedTextColor: Color
     @Composable
-    get() = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
+    get() = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.74f)
 
 @Composable
 internal fun DownloadsBack(
@@ -108,7 +102,7 @@ fun DownloadsTopBar(
                 modifier = Modifier
                     .size(56.dp)
                     .clip(CircleShape)
-                    .background(colors.primary.copy(alpha = 0.14f)),
+                    .background(colors.primary.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -158,7 +152,7 @@ fun MediaTypeSwitcher(
                             indicator.placeRelative((position * indicator.width).roundToInt(), 0)
                         }
                     }
-                    .background(colors.primary, RoundedCornerShape(14.dp))
+                    .background(colors.secondary, RoundedCornerShape(14.dp))
             )
         }
         Row(
@@ -170,12 +164,12 @@ fun MediaTypeSwitcher(
             tabs.forEach { tab ->
                 val selected = selectedTab == tab
                 val labelColor by animateColorAsState(
-                    if (selected) colors.onPrimary else colors.onBackground.copy(alpha = 0.8f),
+                    if (selected) colors.onSecondary else downloadMutedTextColor,
                     tween(motion.short),
                     label = "Media label"
                 )
                 val badgeBg by animateColorAsState(
-                    if (selected) colors.onPrimary.copy(alpha = 0.22f)
+                    if (selected) colors.onSecondary.copy(alpha = 0.10f)
                     else colors.onBackground.copy(alpha = 0.08f),
                     tween(motion.short),
                     label = "Media badge bg"
@@ -238,49 +232,43 @@ fun DownloadFilterRow(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    val duration = LocalDownloadMotion.current.short
-    Row(
-        modifier = modifier
-            .horizontalScroll(rememberScrollState())
-            .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        DownloadFilter.entries.forEach { filter ->
-            val selected = filter == selectedFilter
-            val downloading = filter == DownloadFilter.DOWNLOADING
-            val count = if (downloading) downloadingCount else queuedCount
-            val text = stringResource(if (downloading) R.string.downloads_running else R.string.downloads_waiting)
-            val tint by animateColorAsState(
-                if (selected) colors.primary else downloadMutedTextColor,
-                tween(duration),
-                label = "Queue filter"
-            )
-            val badgeBg by animateColorAsState(
-                if (selected) colors.primary.copy(alpha = 0.16f) else colors.onBackground.copy(alpha = 0.08f),
-                tween(duration),
-                label = "Queue badge"
-            )
-            val underline by animateFloatAsState(
-                if (selected) 1f else 0f,
-                tween(duration, easing = FastOutSlowInEasing),
-                label = "Underline"
-            )
-            Column(
-                modifier = Modifier
-                    .width(IntrinsicSize.Max)
-                    .clip(RoundedCornerShape(8.dp))
-                    .selectable(selected, role = Role.Tab) { onFilterSelected(filter) }
-            ) {
+    val motion = LocalDownloadMotion.current
+    val duration = motion.short
+    val position by animateFloatAsState(
+        if (selectedFilter == DownloadFilter.QUEUED) 1f else 0f,
+        tween(motion.normal, easing = FastOutSlowInEasing),
+        label = "Queue indicator"
+    )
+    Layout(
+        modifier = modifier.horizontalScroll(rememberScrollState()).selectableGroup(),
+        content = {
+            DownloadFilter.entries.forEach { filter ->
+                val selected = filter == selectedFilter
+                val downloading = filter == DownloadFilter.DOWNLOADING
+                val count = if (downloading) downloadingCount else queuedCount
+                val text = stringResource(if (downloading) R.string.downloads_running else R.string.downloads_waiting)
+                val tint by animateColorAsState(
+                    if (selected) colors.onSurface else downloadMutedTextColor,
+                    tween(duration),
+                    label = "Queue filter"
+                )
+                val badgeBg by animateColorAsState(
+                    if (selected) colors.primary.copy(alpha = 0.16f) else colors.onBackground.copy(alpha = 0.08f),
+                    tween(duration),
+                    label = "Queue badge"
+                )
                 Row(
-                    modifier = Modifier.padding(vertical = 10.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .selectable(selected, role = Role.Tab) { onFilterSelected(filter) }
+                        .padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = text,
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold,
                         color = tint,
                         maxLines = 1
                     )
@@ -300,13 +288,21 @@ fun DownloadFilterRow(
                         )
                     }
                 }
-                Box(
-                    Modifier
-                        .fillMaxWidth(underline)
-                        .height(3.dp)
-                        .background(colors.primary, RoundedCornerShape(2.dp))
-                )
             }
+            Box(Modifier.background(colors.primary, RoundedCornerShape(2.dp)))
+        }
+    ) { children, constraints ->
+        // Follow the actual label widths, including localized text and changing counts.
+        val running = children[0].measure(constraints.copy(minWidth = 0))
+        val queued = children[1].measure(constraints.copy(minWidth = 0))
+        val queuedStart = running.width + 20.dp.roundToPx()
+        val lineWidth = lerp(running.width, queued.width, position)
+        val line = children[2].measure(Constraints.fixed(lineWidth, 3.dp.roundToPx()))
+        val height = maxOf(running.height, queued.height)
+        layout(maxOf(constraints.minWidth, queuedStart + queued.width), height + line.height) {
+            running.placeRelative(0, 0)
+            queued.placeRelative(queuedStart, 0)
+            line.placeRelative(lerp(0, queuedStart, position), height)
         }
     }
 }

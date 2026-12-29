@@ -65,6 +65,10 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
     private val model: MediaDetailsViewModel by viewModels()
     private lateinit var tabLayout: NavigationBarView
     private lateinit var uiSettings: UserInterfaceSettings
+    companion object {
+        const val EXTRA_OPEN_CONTENT = "ani.saikou.OPEN_CONTENT"
+    }
+
     var selected = 0
     var anime = true
     private var adult = false
@@ -271,7 +275,8 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         }
 
 
-        selected = media.selected!!.window
+        val fromDownloads = intent.getBooleanExtra(EXTRA_OPEN_CONTENT, false)
+        selected = if (savedInstanceState == null && fromDownloads) 1 else media.selected!!.window
         binding.mediaTitle.translationX = -screenWidth
         tabLayout.visibility = View.VISIBLE
 
@@ -297,7 +302,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         live.observe(this) {
             if (it) {
                 scope.launch(Dispatchers.IO) {
-                    model.loadMedia(media)
+                    model.loadMedia(media, fromDownloads = fromDownloads)
                     live.postValue(false)
                 }
             }

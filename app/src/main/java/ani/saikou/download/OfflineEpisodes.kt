@@ -18,12 +18,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ani.saikou.R
-import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import ani.saikou.download.ui.LibrarySelectionBar
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
@@ -51,11 +58,19 @@ internal fun OfflineEpisodes(
     total: String,
     resumeCount: Int,
     onBack: () -> Unit,
+    onShowAll: () -> Unit,
     onOpen: (Download) -> Unit,
+    onDeleteSelection: (List<Download>) -> Unit,
     onDelete: (Download) -> Unit
 ) {
     val motion = LocalDownloadMotion.current
     val first = show.first()
+    var selection by remember(first.mediaId, first.manga) { mutableStateOf(emptySet<String>()) }
+    val selecting = selection.isNotEmpty()
+    fun toggle(id: String) {
+        selection = if (id in selection) selection - id else selection + id
+    }
+    BackHandler(enabled = selecting) { selection = emptySet() }
     var grid by rememberSaveable(first.mediaId) { mutableStateOf(false) }
     var reversed by rememberSaveable(first.mediaId) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
@@ -78,14 +93,14 @@ internal fun OfflineEpisodes(
     val entries = if (reversed) show.asReversed() else show
     val cardColor = downloadCardColor
 
-    Surface(Modifier.fillMaxSize(), color = colors.background) {
+    Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             state = state,
             columns = if (grid) GridCells.Adaptive(152.dp) else GridCells.Fixed(1),
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding(),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = if (selecting) 96.dp else 32.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -95,13 +110,15 @@ internal fun OfflineEpisodes(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    DownloadsBack(onBack)
+                    DownloadsBack(onClick = { if (selecting) selection = emptySet() else onBack() })
                 }
             }
 
             // Hero card with poster and summary metadata
             item(span = { GridItemSpan(maxLineSpan) }) {
                     Surface(
+                        onClick = onShowAll,
+                        enabled = !selecting,
                         shape = RoundedCornerShape(18.dp),
                         color = cardColor,
                         modifier = Modifier
@@ -139,8 +156,8 @@ internal fun OfflineEpisodes(
                                 ) {
                                     MetadataPill(
                                         text = "${show.size} saved",
-                                        containerColor = colors.primary.copy(alpha = 0.14f),
-                                        contentColor = colors.primary
+                                        containerColor = colors.secondary.copy(alpha = 0.22f),
+                                        contentColor = colors.onSurface
                                     )
                                     MetadataPill(
                                         text = total,
@@ -174,19 +191,19 @@ internal fun OfflineEpisodes(
                             ) {
                                 Row(modifier = Modifier.padding(3.dp)) {
                                     val listTint by animateColorAsState(
-                                        if (!grid) colors.onPrimary else downloadMutedTextColor,
+                                        if (!grid) colors.onSecondary else downloadMutedTextColor,
                                         tween(motion.short),
                                         label = "List toggle tint"
                                     )
                                     val gridTint by animateColorAsState(
-                                        if (grid) colors.onPrimary else downloadMutedTextColor,
+                                        if (grid) colors.onSecondary else downloadMutedTextColor,
                                         tween(motion.short),
                                         label = "Grid toggle tint"
                                     )
                                     Surface(
                                         onClick = { grid = false },
                                         shape = RoundedCornerShape(9.dp),
-                                        color = if (!grid) colors.primary else Color.Transparent,
+                                        color = if (!grid) colors.secondary else Color.Transparent,
                                         modifier = Modifier.size(34.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
@@ -201,7 +218,7 @@ internal fun OfflineEpisodes(
                                     Surface(
                                         onClick = { grid = true },
                                         shape = RoundedCornerShape(9.dp),
-                                        color = if (grid) colors.primary else Color.Transparent,
+                                        color = if (grid) colors.secondary else Color.Transparent,
                                         modifier = Modifier.size(34.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
@@ -243,10 +260,12 @@ internal fun OfflineEpisodes(
                 }
 
                 items(entries, key = { it.id }, contentType = { if (it.manga) "chapter" else if (grid) "grid" else "list" }) { item ->
+                    val checked = item.id in selection
+                    val select = { toggle(item.id) }
                     val playback = history[item.id]
                     val available = playback?.available != false
                     val open: () -> Unit = {
-                        if (playback == null) {
+                        if (selecting) select() else if (playback == null) {
                             scope.launch {
                                 if (withContext(Dispatchers.IO) { item.available }) onOpen(item)
                             }
@@ -267,13 +286,18 @@ internal fun OfflineEpisodes(
 
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = cardColor,
+                        color = if (checked) colors.primary.copy(alpha = 0.14f).compositeOver(cardColor) else cardColor,
+                        border = if (checked) BorderStroke(2.dp, colors.primary) else null,
                         modifier = Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .semantics { selected = checked }
+                            .combinedClickable(onClick = open, onLongClick = select,
+                                onLongClickLabel = stringResource(R.string.library_select))
                     ) {
                         Column {
                             when {
-                                item.manga -> ChapterRow(item, open)
-                                else -> EpisodeCard(item, playback, grid, state, open)
+                                item.manga -> ChapterRow(item)
+                                else -> EpisodeCard(item, playback, grid, state, selecting, select)
                             }
                             HorizontalDivider(
                                 thickness = 0.5.dp,
@@ -289,7 +313,7 @@ internal fun OfflineEpisodes(
                                     imageVector = if (available) Icons.Rounded.OfflinePin else Icons.Rounded.ErrorOutline,
                                     contentDescription = null,
                                     modifier = Modifier.size(15.dp),
-                                    tint = if (available) colors.primary else colors.error
+                                    tint = if (available) colors.secondary else colors.error
                                 )
                                 Text(
                                     text = status,
@@ -301,7 +325,9 @@ internal fun OfflineEpisodes(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                IconButton(
+                                if (selecting) {
+                                    Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.size(36.dp))
+                                } else IconButton(
                                     onClick = { onDelete(item) },
                                     modifier = Modifier.size(36.dp)
                                 ) {
@@ -317,8 +343,14 @@ internal fun OfflineEpisodes(
                     }
                 }
             }
-        }
+        if (selecting) LibrarySelectionBar(
+            count = selection.size,
+            detail = stringResource(if (first.manga) R.string.remove_selected_chapters else R.string.remove_selected_episodes),
+            onCancel = { selection = emptySet() },
+            onDelete = { onDeleteSelection(show.filter { it.id in selection }) }
+        )
     }
+}
 
 @Composable
 private fun MetadataPill(
@@ -348,15 +380,17 @@ private data class Playback(val available: Boolean, val current: Long? = null, v
 
 @Composable
 private fun EpisodeCard(
-    item: Download, playback: Playback?, grid: Boolean, state: LazyGridState, open: () -> Unit
+    item: Download, playback: Playback?, grid: Boolean, state: LazyGridState, selecting: Boolean, select: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val title = item.episodeTitle?.takeUnless { it.isBlank() || it == "null" } ?: item.label
-    Box(Modifier.fillMaxWidth().clickable(onClick = open)) {
+    Box(Modifier.fillMaxWidth()) {
         if (grid) {
             Box(Modifier.fillMaxWidth().height(96.dp)) {
                 EpisodeImage(item, playback, state, Modifier.matchParentSize())
-                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.6f)))
+                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
+                    listOf(Color.Black.copy(alpha = 0.65f), Color.Black.copy(alpha = 0.12f))
+                )))
                 Text(item.number, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp),
                     color = Color.White.copy(alpha = 0.5f), fontSize = 48.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 EpisodeTitle(title, item.filler, Color.White, 3, Modifier.align(Alignment.CenterStart).padding(horizontal = 16.dp))
@@ -382,7 +416,10 @@ private fun EpisodeCard(
                 val description = item.description
                 if (!description.isNullOrBlank()) {
                     var expanded by remember(item.id) { mutableStateOf(false) }
-                    Text(description, Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(16.dp),
+                    Text(description, Modifier.fillMaxWidth().combinedClickable(
+                        onClick = { if (selecting) select() else expanded = !expanded },
+                        onLongClick = select
+                    ).padding(16.dp),
                         style = MaterialTheme.typography.bodyMedium, color = colors.onSurface.copy(alpha = 0.58f),
                         maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
                 }
@@ -390,7 +427,7 @@ private fun EpisodeCard(
         }
         if (item.filler) Box(Modifier.matchParentSize().background(colorResource(R.color.filler)))
         if (item.watched) {
-            Box(Modifier.matchParentSize().background(colors.background.copy(alpha = 0.33f)))
+            Box(Modifier.matchParentSize().background(colors.background.copy(alpha = 0.15f)))
             Icon(painterResource(R.drawable.ic_round_remove_red_eye_24), "Watched",
                 Modifier.align(if (grid) Alignment.BottomStart else Alignment.TopEnd).padding(8.dp).size(20.dp))
         }
@@ -454,10 +491,10 @@ private fun DownloadArtwork(item: Download, modifier: Modifier, still: Boolean =
 }
 
 @Composable
-private fun ChapterRow(item: Download, open: () -> Unit) {
+private fun ChapterRow(item: Download) {
     val colors = MaterialTheme.colorScheme
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = open)
+        modifier = Modifier.fillMaxWidth()
             .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

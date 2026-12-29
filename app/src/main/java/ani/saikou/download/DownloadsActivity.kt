@@ -24,6 +24,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import ani.saikou.compose.SaikouTheme
 import ani.saikou.media.Media
+import ani.saikou.media.MediaDetailsActivity
+import ani.saikou.media.manga.Manga
+import ani.saikou.isOnline
+import ani.saikou.toast
+import ani.saikou.R
 import ani.saikou.media.anime.Anime
 import ani.saikou.media.anime.Episode
 import ani.saikou.media.anime.mpv.MediaBridge
@@ -50,13 +55,13 @@ class DownloadsActivity : AppCompatActivity() {
                 Downloads.load(applicationContext)
                 loadData<UserInterfaceSettings>("ui_settings", this@DownloadsActivity, false) ?: UserInterfaceSettings()
             }
-            showLibrary(savedInstanceState, DownloadMotion(if (settings.layoutAnimations) settings.animationSpeed else 0f))
+            showLibrary(savedInstanceState, settings.darkMode, DownloadMotion(if (settings.layoutAnimations) settings.animationSpeed else 0f))
         }
     }
 
-    private fun showLibrary(savedInstanceState: Bundle?, motion: DownloadMotion) {
+    private fun showLibrary(savedInstanceState: Bundle?, darkMode: Boolean?, motion: DownloadMotion) {
         setContent {
-            SaikouTheme {
+            SaikouTheme(forceDarkTheme = darkMode) {
                 CompositionLocalProvider(LocalDownloadMotion provides motion) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         val entrance = remember {
@@ -188,6 +193,16 @@ class DownloadsActivity : AppCompatActivity() {
                     animeItems = prepared.anime, mangaItems = prepared.manga,
                     books = prepared.books, sizes = prepared.sizes,
                     onDeleteBook = { removal = it },
+                    onDeleteSelection = { tab, ids ->
+                        val targets = if (tab == MediaTypeTab.NOVELS) {
+                            prepared.books.filter { it.id in ids }
+                        } else {
+                            ids.flatMap { prepared.saved[(tab == MediaTypeTab.MANGA) to it.toInt()].orEmpty() }
+                        }
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            targets.forEach { Downloads.deleteSaved(applicationContext, it) }
+                        }
+                    },
                     onOpenBook = { book ->
                         openBook(book)
                     },
@@ -253,6 +268,12 @@ class DownloadsActivity : AppCompatActivity() {
                 }
                 if (show.isEmpty()) LaunchedEffect(id) { selectedShow = null }
                 else OfflineEpisodes(show, prepared.sizes, prepared.totals.getValue(manga to id), onBack = { selectedShow = null },
+                    onShowAll = { openContent(show.first()) },
+                    onDeleteSelection = { entries ->
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            entries.forEach { Downloads.deleteSaved(applicationContext, it) }
+                        }
+                    },
                     onOpen = { play(it, show) }, onDelete = { removal = it }, resumeCount = resumeCount)
             }
         }
@@ -286,6 +307,24 @@ class DownloadsActivity : AppCompatActivity() {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
     }
 
+    private fun openContent(item: Download) {
+        if (!isOnline(this)) {
+            toast(getString(R.string.no_internet))
+            return
+        }
+        val media = Media(
+            id = item.mediaId, name = item.title, nameRomaji = item.title,
+            userPreferredName = item.title, cover = item.cover, banner = item.banner,
+            isAdult = item.adult, shareLink = item.shareLink,
+            anime = if (item.manga) null else Anime(totalEpisodes = item.totalEpisodes),
+            manga = if (item.manga) Manga() else null,
+            countryOfOrigin = item.country, meanScore = item.score
+        )
+        startActivity(Intent(this, MediaDetailsActivity::class.java)
+            .putExtra("media", media)
+            .putExtra(MediaDetailsActivity.EXTRA_OPEN_CONTENT, true))
+    }
+
     private fun play(item: Download, show: List<Download>) {
         if (item.manga) {
             startActivity(Intent(this, ani.saikou.media.manga.mangareader.MangaReaderActivity::class.java)
@@ -316,8 +355,20 @@ class DownloadsActivity : AppCompatActivity() {
 internal val Media.offline: Boolean
     get() = anime?.episodes?.values?.firstOrNull()?.extractors?.firstOrNull() is LocalExtractor
 
-private class LocalExtractor(path: String) : VideoExtractor() {
+internal fun Episode.savedDownload(mediaId: Int): Download? =
+    Downloads.items.value.firstOrNull {
+        it.tab == MediaTypeTab.ANIME && it.mediaId == mediaId && it.number == number && it.ready && it.available
+    }
+
+internal fun Episode.downloadedCopy(mediaId: Int, matches: (Download) -> Boolean = { true }): Episode? {
+    val item = savedDownload(mediaId)?.takeIf(matches) ?: return null
+    val local = LocalExtractor(item.file.absolutePath, item.quality)
+    return copy(selectedExtractor = local.server.name, selectedVideo = 0, selectedSubtitle = -1,
+        extractors = mutableListOf(local), allStreams = true)
+}
+
+private class LocalExtractor(path: String, quality: Int? = null) : VideoExtractor() {
     override val server = VideoServer("Offline", path)
-    init { videos = listOf(Video(null, VideoType.CONTAINER, path)) }
+    init { videos = listOf(Video(quality, VideoType.CONTAINER, path)) }
     override suspend fun extract() = VideoContainer(videos)
 }

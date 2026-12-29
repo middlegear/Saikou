@@ -9,7 +9,13 @@
     <string name="downloads_waiting">Queued</string>
     <string name="downloads_no_running">No active downloads</string>
     <string name="downloads_no_waiting">No queued downloads</string>
-    <string name="downloads_saved">Offline library</string>
+    <string name="downloads_saved">Offline Library</string>
+    <string name="library_selected">%1$d selected</string>
+    <string name="library_select">Select</string>
+    <string name="remove_selected_episodes">Only the selected episodes will be removed from this device.</string>
+    <string name="remove_selected_chapters">Only the selected chapters will be removed from this device.</string>
+    <string name="library_remove">Delete selected downloads?</string>
+    <string name="library_remove_detail">All saved files for the selected cards will be removed from this device. Active downloads will continue.</string>
     <string name="downloads_empty_anime">No saved episodes</string>
     <string name="downloads_empty_manga">No saved chapters</string>
     <string name="downloads_empty_novels">No saved books</string>

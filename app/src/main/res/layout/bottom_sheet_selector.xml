@@ -85,16 +85,6 @@
             android:paddingHorizontal="16dp"
             android:orientation="horizontal">
 
-            <ImageButton
-                android:id="@+id/selectorDelete"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/delete"
-                android:src="@drawable/ic_delete_download"
-                android:visibility="gone"
-                app:tint="@color/bg_opp" />
-
             <CheckBox
                 android:id="@+id/selectorMakeDefault"
                 android:layout_width="0dp"

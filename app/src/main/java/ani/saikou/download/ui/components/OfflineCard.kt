@@ -20,8 +20,12 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.shape.CircleShape
 import ani.saikou.R
 import ani.saikou.download.Download
@@ -36,12 +40,18 @@ import java.io.File
 fun OfflineCard(
     item: OfflineMediaItem,
     onClick: (OfflineMediaItem) -> Unit,
+    onSelect: () -> Unit,
+    isSelected: Boolean,
     modifier: Modifier = Modifier
 ) {
 
     val colors = MaterialTheme.colorScheme
     val unit = if (item.manga) R.plurals.offline_chapter_unit else R.plurals.offline_episode_unit
-    Column(modifier.width(108.dp).clickable { onClick(item) }.padding(top = 8.dp, bottom = 10.dp)) {
+    Column(modifier.width(108.dp)
+        .semantics { selected = isSelected }
+        .combinedClickable(onClick = { onClick(item) }, onLongClick = onSelect,
+            onLongClickLabel = stringResource(R.string.library_select))
+        .padding(top = 8.dp, bottom = 10.dp)) {
         Box(Modifier.fillMaxWidth().height(160.dp)) {
             GlideImage(
                 model = if (item.coverVersion != null) File(item.coverPath) else item.coverPath,
@@ -50,6 +60,12 @@ fun OfflineCard(
                 modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(downloadCardColor)
             ) { request ->
                 request.signature(ObjectKey(item.coverVersion ?: 0L)).error(R.drawable.ic_round_download_24)
+            }
+            if (isSelected) {
+                Box(Modifier.matchParentSize().clip(RoundedCornerShape(16.dp))
+                    .border(3.dp, colors.primary, RoundedCornerShape(16.dp)))
+                Icon(Icons.Rounded.Check, null, Modifier.padding(8.dp).size(26.dp)
+                    .background(colors.primary, CircleShape).padding(4.dp), tint = colors.onPrimary)
             }
             if (item.rating.isNotBlank()) {
                 Row(
@@ -83,15 +99,20 @@ internal fun OfflineBookCard(
     book: Download,
     sizeText: String,
     onOpen: () -> Unit,
+    onSelect: () -> Unit,
+    selecting: Boolean,
+    isSelected: Boolean,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        onClick = onOpen,
         shape = RoundedCornerShape(16.dp),
-        color = downloadCardColor,
-        modifier = modifier.fillMaxWidth()
+        color = if (isSelected) colors.primary.copy(alpha = 0.14f).compositeOver(downloadCardColor) else downloadCardColor,
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .semantics { selected = isSelected }
+            .combinedClickable(onClick = onOpen, onLongClick = onSelect,
+                onLongClickLabel = stringResource(R.string.library_select))
     ) {
         Row(
             modifier = Modifier
@@ -103,7 +124,7 @@ internal fun OfflineBookCard(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(colors.primary.copy(alpha = 0.14f)),
+                    .background(colors.secondary.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -131,7 +152,9 @@ internal fun OfflineBookCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(onClick = onDelete) {
+            if (selecting) {
+                Checkbox(checked = isSelected, onCheckedChange = null)
+            } else IconButton(onClick = onDelete) {
                 Icon(
                     imageVector = Icons.Rounded.DeleteOutline,
                     contentDescription = stringResource(R.string.delete),

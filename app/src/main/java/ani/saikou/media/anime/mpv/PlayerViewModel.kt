@@ -1,6 +1,7 @@
 package ani.saikou.media.anime.mpv
 
 import ani.saikou.download.offline
+import ani.saikou.download.downloadedCopy
 
 import android.app.Application
 import android.content.ComponentName
@@ -716,7 +717,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         val targetEpisode =
-            mediaDetailsModel.getEpisode().value ?: episodeArr.getOrNull(currentEpisodeIndex)
+            mediaDetailsModel.getEpisode().value ?: currentEpisode ?: MediaBridge.initialEpisode ?: episodeArr.getOrNull(currentEpisodeIndex)
                 ?.let { episodes[it] }
 
         if (targetEpisode != null) {
@@ -754,7 +755,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setInitialEpisode(mediaDetailsModel: MediaDetailsViewModel) {
-        episodeArr.getOrNull(currentEpisodeIndex)?.let { episodes[it] }?.let {
+        (MediaBridge.initialEpisode ?: episodeArr.getOrNull(currentEpisodeIndex)?.let { episodes[it] })?.let {
             mediaDetailsModel.setEpisode(
                 it, "mpv-init"
             )
@@ -1173,6 +1174,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (currentMedia.offline) {
             currentMedia.anime?.selectedEpisode = targetEpisodeNumber
             mediaDetailsModel.setEpisode(episodes[targetEpisodeNumber], "offline")
+            return
+        }
+        episodes[targetEpisodeNumber]?.downloadedCopy(currentMedia.id)?.let { local ->
+            currentMedia.anime?.selectedEpisode = targetEpisodeNumber
+            mediaDetailsModel.setEpisode(local, "download")
             return
         }
         mediaDetailsModel.epChanged.postValue(false)

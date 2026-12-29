@@ -9,6 +9,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -41,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import ani.saikou.media.MediaDetailsViewModel
 import ani.saikou.media.anime.mpv.PlayerEpisodeUiState
+import ani.saikou.media.anime.mpv.PlaybackState
 import ani.saikou.media.anime.mpv.PlayerScreenActions
 import ani.saikou.media.anime.mpv.PlayerViewModel
 import ani.saikou.media.anime.mpv.ui.components.PlayerControlsLayout
@@ -94,7 +98,8 @@ fun PlayerScreen(
 
     val showCustomLoadingScreen = viewModel.settings.customLoadingScreen
 
-    val isPlayerReady = isMediaLoaded
+    val playbackState by viewModel.playbackState.collectAsState()
+    val isPlayerReady = isMediaLoaded || playbackState == PlaybackState.RETRY
 
     val hasArtwork = !episodeUiState.backdropUrl.isNullOrEmpty() &&
             !episodeUiState.logo.isNullOrEmpty()
@@ -138,6 +143,11 @@ fun PlayerScreen(
                 update = { _ -> },
                 modifier = Modifier.fillMaxSize()
             )
+            val frame by playerView.recoveryFrame.collectAsState()
+            frame?.let {
+                Image(it.asImageBitmap(), contentDescription = null,
+                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+            }
         }
 
         // 1. Artwork Backdrop Overlay Layer (Loading)

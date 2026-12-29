@@ -33,6 +33,8 @@ import ani.saikou.others.TheMovieDatabase
 import ani.saikou.FileUrl
 import com.bumptech.glide.load.resource.bitmap.BitmapTransformation
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 
@@ -61,7 +63,7 @@ class MediaDetailsViewModel : ViewModel() {
     private val media: MutableLiveData<Media> = MutableLiveData<Media>(null)
     fun getMedia(): LiveData<Media> = media
 
-    fun loadMedia(m: Media) {
+    fun loadMedia(m: Media, fromDownloads: Boolean = false) {
         if (!loading) {
             loading = true
             viewModelScope.launch(Dispatchers.IO) {
@@ -70,7 +72,8 @@ class MediaDetailsViewModel : ViewModel() {
 
                 val status = mediaDetails.status
                 val hasAired = status == "RELEASING" || status == "FINISHED" || status == "HIATUS"
-                if (mediaDetails.anime != null && hasAired) {
+                // Saved episodes can reopen without an AniList airing status.
+                if (mediaDetails.anime != null && (hasAired || (fromDownloads && status == null))) {
                     launch {
                         try {
                             loadTmdbEpisodes(mediaDetails)
@@ -250,18 +253,22 @@ class MediaDetailsViewModel : ViewModel() {
     fun getEpisode(): LiveData<Episode?> = episode
 
     // Loading candidates must not notify the player before the selector chooses a release.
-    suspend fun loadEpisodeVideos(ep: Episode, i: Int) {
+    suspend fun loadEpisodeVideos(ep: Episode, i: Int, onServer: (VideoExtractor) -> Unit = {}) {
         val link = ep.link ?: return
-        if (ep.allStreams && !ep.extractors.isNullOrEmpty()) return
+        if (ep.allStreams && !ep.extractors.isNullOrEmpty()) {
+            ep.extractors?.forEach(onServer)
+            return
+        }
         val list = java.util.Collections.synchronizedList(mutableListOf<VideoExtractor>())
         ep.extractors = list
         watchSources?.get(i)?.loadByVideoServers(link, ep.extra) { extractor ->
             if (extractor.videos.isNotEmpty()) {
                 list.add(extractor)
-                ep.extractorCallback?.invoke(extractor)
+                onServer(extractor)
             }
         }
-        ep.extractorCallback = null
+        currentCoroutineContext().ensureActive()
+        if (ep.extractors !== list) return
         ep.allStreams = list.isNotEmpty()
     }
 
@@ -327,16 +334,22 @@ class MediaDetailsViewModel : ViewModel() {
     fun getMangaChapter(): LiveData<MangaChapter?> = mangaChapter
     suspend fun loadMangaChapterImages(
         chapter: MangaChapter,
-        selected: Selected,
+        media: Media,
+        context: android.content.Context,
         post: Boolean = true
     ): Boolean {
         return tryWithSuspend(true) {
-            val images = if (chapter.link.startsWith(ani.saikou.download.OFFLINE_CHAPTER)) {
-                ani.saikou.download.localPages(chapter.link).ifEmpty { return@tryWithSuspend false }
-            } else mangaReadSources?.get(selected.source)?.loadImages(chapter.link)
-                ?: return@tryWithSuspend false
-            chapter.addImages(images)
-            if (post) mangaChapter.postValue(chapter)
+            val local = ani.saikou.download.savedPages(context, media.id, chapter)
+            val images = when {
+                local.isNotEmpty() -> local
+                chapter.link.startsWith(ani.saikou.download.OFFLINE_CHAPTER) -> return@tryWithSuspend false
+                else -> mangaReadSources?.get(media.selected!!.source)?.loadImages(chapter.link)
+                    ?: return@tryWithSuspend false
+            }
+            // A prefetched chapter may have switched between online and local pages.
+            val loaded = if (chapter.images().isNotEmpty() && chapter.images() != images) chapter.copy() else chapter
+            loaded.addImages(images)
+            if (post) mangaChapter.postValue(loaded)
             true
         } ?: false
     }

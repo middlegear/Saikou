@@ -372,6 +372,5 @@ fun downloadEpisode(
     val sameStream = existing != null && !existing.ready && existing.source == item.source &&
         existing.server == item.server && existing.quality == item.quality && existing.index == index
     val next = if (sameStream && existing != null) item.copy(id = existing.id, directory = existing.directory) else item
-    Downloads.enqueue(activity, next, existing)
-    return null
+    return if (Downloads.enqueue(activity, next, existing)) null else "Download changed. Try again."
 }

@@ -19,3 +19,4 @@
 - **Playback** — Fixed audio switching to the wrong language when track order changed between episodes.
 - **Subtitle rendering** — The player now waits for track setup before starting playback and uses embedded and Android system fonts to reduce missing symbols.
 - **Anime:** Fix KickAssAnime.
+- **Playback recovery** — After a connection drop, the player keeps the last frame visible with a buffering spinner and tries to resume from the same position when you’re back online.If automatic retries fail, tap Play to try again.

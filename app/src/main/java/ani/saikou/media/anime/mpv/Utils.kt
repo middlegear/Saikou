@@ -10,6 +10,7 @@ enum class PlaybackState {
     BUFFERING, // Playing, but waiting for network/cache to catch up
     PLAYING,   // Actively playing
     PAUSED,    // Media loaded, playback paused by user
+    RETRY, // Stream could not be reopened automatically
     ENDED, // Media playback reached the end
 
 }

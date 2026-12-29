@@ -248,6 +248,8 @@ class MangaReaderActivity : AppCompatActivity() {
                 chapter = chap
                 media.manga!!.selectedChapter = chapter.number
                 if (!offline) media.selected = model.loadSelected(media)
+                binding.mangaReaderSource.text = if (chap.images().firstOrNull()?.url?.url?.startsWith("file://") == true)
+                    getString(R.string.downloads_saved) else model.mangaReadSources!!.names[media.selected!!.source]
                 saveData("${media.id}_current_chp", chap.number, this)
                 currentChapterIndex = chaptersArr.indexOf(chap.number)
                 binding.mangaReaderChapterSelect.setSelection(currentChapterIndex)
@@ -271,7 +273,7 @@ class MangaReaderActivity : AppCompatActivity() {
             }
         }
 
-        scope.launch(Dispatchers.IO) { model.loadMangaChapterImages(chapter, media.selected!!) }
+        scope.launch(Dispatchers.IO) { model.loadMangaChapterImages(chapter, media, applicationContext) }
     }
 
     private val snapHelper = PagerSnapHelper()
@@ -659,8 +661,7 @@ class MangaReaderActivity : AppCompatActivity() {
                 loading = true
                 model.loadMangaChapterImages(
                     chapters[chaptersArr.getOrNull(currentChapterIndex + 1) ?: return@launch]!!,
-                    media.selected!!,
-                    false
+                    media, applicationContext, post = false
                 )
                 loading = false
             }

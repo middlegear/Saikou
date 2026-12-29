@@ -1,6 +1,12 @@
 package ani.saikou.media.anime
 
 import android.annotation.SuppressLint
+import android.content.Intent
+import ani.saikou.download.Downloads
+import ani.saikou.download.downloadedCopy
+import ani.saikou.media.anime.mpv.MediaBridge
+import ani.saikou.media.anime.mpv.PlayerActivity
+import kotlinx.coroutines.withContext
 import android.os.Bundle
 import android.os.Parcelable
 import android.view.LayoutInflater
@@ -342,10 +348,28 @@ class AnimeWatchFragment : Fragment() {
         forceReload()
     }
 
-    fun onEpisodeClick(i: String) {
+    fun onEpisodeClick(i: String, continuePlayback: Boolean = false) {
         model.continueMedia = false
         model.saveSelected(media.id, media.selected!!, requireActivity())
-        model.onEpisodeClick(media, i, requireActivity().supportFragmentManager)
+        if (!continuePlayback) {
+            model.onEpisodeClick(media, i, requireActivity().supportFragmentManager)
+            return
+        }
+        val app = requireContext().applicationContext
+        val episode = media.anime?.episodes?.get(i)
+        viewLifecycleOwner.lifecycleScope.launch {
+            val local = withContext(Dispatchers.IO) {
+                Downloads.load(app)
+                episode?.downloadedCopy(media.id)
+            }
+            if (local != null) {
+                media.anime?.selectedEpisode = i
+                MediaBridge.setMedia(media, local)
+                startActivity(Intent(requireActivity(), PlayerActivity::class.java))
+            } else {
+                model.onEpisodeClick(media, i, requireActivity().supportFragmentManager)
+            }
+        }
     }
 
     var state: Parcelable? = null

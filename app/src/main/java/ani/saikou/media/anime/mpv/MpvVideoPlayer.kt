@@ -1,6 +1,11 @@
 package ani.saikou.media.anime.mpv
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.view.PixelCopy
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.SystemClock
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -48,6 +53,8 @@ class MpvVideoPlayer(
 
     private val _mediaLoaded = MutableStateFlow(false)
     val mediaLoaded: StateFlow<Boolean> = _mediaLoaded.asStateFlow()
+    private val _recoveryFrame = MutableStateFlow<Bitmap?>(null)
+    val recoveryFrame = _recoveryFrame.asStateFlow()
 
     private val _audioTracks = MutableStateFlow<List<AudioTrack>>(emptyList())
     val audioTracks: StateFlow<List<AudioTrack>> = _audioTracks.asStateFlow()
@@ -117,13 +124,130 @@ class MpvVideoPlayer(
     val isShutdownInFlight: Boolean
         get() = isShutdown.get()
 
-    private var isFileLoaded = false
+    @Volatile private var isFileLoaded = false
     @Volatile private var preparingPlayback = false
     @Volatile private var playWhenReady = false
     private val startupTimeout = Runnable { finishStartup() }
     private var initialBufferingDone = false
-    private var pendingMediaState: PendingMediaState? = null
-    private var currentMediaState: PendingMediaState? = null
+    @Volatile private var pendingMediaState: PendingMediaState? = null
+    @Volatile private var currentMediaState: PendingMediaState? = null
+    @Volatile private var recovery: StreamRecovery? = null
+    @Volatile private var interrupted = false
+    @Volatile private var manualRetry = false
+
+    private val checkStream = object : Runnable {
+        override fun run() {
+            val request = currentMediaState ?: return
+            val monitor = recovery ?: return
+            if (surfaceReady && playWhenReady && !wasBackgrounded && !isShutdown.get() &&
+                _playbackState.value != PlaybackState.ENDED
+            ) {
+                val action = monitor.check(
+                    SystemClock.elapsedRealtime(), _currentPosition.value, _bufferCacheDuration.value,
+                    preparingPlayback || pendingMediaState != null, interrupted
+                ) {
+                    val network = context.getSystemService(ConnectivityManager::class.java)
+                    network?.getNetworkCapabilities(network.activeNetwork)
+                        ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+                }
+                if (request !== currentMediaState || monitor !== recovery) return
+                when (action) {
+                    StreamRecovery.Action.WAIT -> Unit
+                    StreamRecovery.Action.OFFLINE -> {
+                        _playbackState.value = PlaybackState.BUFFERING
+                        _isPlaying.value = false
+                    }
+                    StreamRecovery.Action.RELOAD -> reopenStream(request, monitor)
+                    StreamRecovery.Action.MANUAL -> {
+                        manualRetry = true
+                        _playbackState.value = PlaybackState.RETRY
+                        _isPlaying.value = false
+                        return
+                    }
+                }
+            } else {
+                monitor.suspendChecks(SystemClock.elapsedRealtime())
+            }
+            if (monitor === recovery && surfaceReady && playWhenReady) mainHandler.postDelayed(this, 2_000L)
+        }
+    }
+
+    private fun scheduleStreamCheck() {
+        val monitor = recovery ?: return
+        mainHandler.removeCallbacks(checkStream)
+        if (surfaceReady && playWhenReady) {
+            monitor.suspendChecks(SystemClock.elapsedRealtime())
+            mainHandler.postDelayed(checkStream, 2_000L)
+        }
+    }
+
+    private fun clearRecovery() {
+        _recoveryFrame.value = null
+        recovery = null
+        interrupted = false
+        manualRetry = false
+        mainHandler.removeCallbacks(checkStream)
+    }
+
+    private fun reopenStream(request: PendingMediaState, monitor: StreamRecovery) {
+        val position = if (pendingMediaState != null || preparingPlayback) monitor.resumeMs
+            else _currentPosition.value
+        val retry = request.copy(startPositionMs = position)
+        val restarting = _mediaLoaded.value
+        val resume = Runnable {
+            if (request !== currentMediaState || monitor !== recovery || !surfaceReady ||
+                !playWhenReady || isShutdown.get()) return@Runnable
+            // MPV may have resumed on its own while the frame was being copied.
+            if (!interrupted && _currentPosition.value != position && isFileLoaded && !preparingPlayback) {
+                _recoveryFrame.value = null
+                return@Runnable
+            }
+            replaceStream(retry)
+        }
+        if (restarting && _recoveryFrame.value == null) {
+            val surface = currentSurfaceHolder?.surface
+            if (surface != null && surface.isValid && width > 0 && height > 0) {
+                // Copy only the video surface, without controls. Bound memory on high-DPI displays.
+                val scale = minOf(1f, 1280f / maxOf(width, height))
+                val frame = Bitmap.createBitmap((width * scale).toInt().coerceAtLeast(1),
+                    (height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                try {
+                    PixelCopy.request(surface, frame, { result ->
+                        if (request !== currentMediaState || monitor !== recovery) return@request
+                        if (result == PixelCopy.SUCCESS && surfaceReady && playWhenReady) {
+                            _recoveryFrame.value = frame
+                            // Allow Compose to draw the overlay before loadfile clears the surface.
+                            postOnAnimation { postOnAnimation(resume) }
+                        } else resume.run()
+                    }, mainHandler)
+                    return
+                } catch (_: IllegalArgumentException) {
+                    // The surface can be detached between the validity check and PixelCopy.
+                }
+            }
+        }
+        resume.run()
+    }
+
+    private fun replaceStream(retry: PendingMediaState) {
+        val position = retry.startPositionMs
+        Log.d(TAG, "Reopening interrupted stream at ${position}ms")
+        cancelStartup()
+        interrupted = false
+        manualRetry = false
+        pendingMediaState = retry
+        currentMediaState = retry
+        loadMediaInternal(retry, recovering = _mediaLoaded.value)
+    }
+
+    private fun streamInterrupted(): Boolean {
+        if (recovery == null || !isFileLoaded || pendingMediaState != null) return false
+        if (!StreamRecovery.prematureEnd(_currentPosition.value, _duration.value)) return false
+        interrupted = true
+        _isPlaying.value = false
+        _playbackState.value = PlaybackState.BUFFERING
+        return true
+    }
 
     private val isShutdown = AtomicBoolean(false)
     private var currentSurfaceHolder: SurfaceHolder? = null
@@ -269,6 +393,7 @@ class MpvVideoPlayer(
             mpv.setOptionString("hwdec", targetDecoder.value)
             _currentDecoder.value = targetDecoder
 
+            mpv.setOptionString("idle", "yes")
             mpv.setOptionString("keep-open", "always")
             mpv.setOptionString("volume-max", "100")
             mpv.setOptionString("volume", "100")
@@ -415,6 +540,7 @@ class MpvVideoPlayer(
         removeCallbacks(startupTimeout)
         preparingPlayback = false
         _mediaLoaded.value = true
+        manualRetry = false
         if (playWhenReady && surfaceReady) play()
         refreshPlayerState()
     }
@@ -435,6 +561,7 @@ class MpvVideoPlayer(
             Log.d(TAG, "Ignoring END_FILE while recovering from background")
             return
         }
+        if (streamInterrupted()) return
         if (_duration.value > 0L) {
             _playbackState.value = PlaybackState.ENDED
             _isPlaying.value = false
@@ -478,7 +605,7 @@ class MpvVideoPlayer(
         if (durSeconds > 0.0) {
             _duration.value = (durSeconds * 1000).toLong()
         }
-        val posSeconds = mpv.getPropertyDouble("time-pos") ?: 0.0
+        val posSeconds = mpv.getPropertyDouble("time-pos") ?: return
         _currentPosition.value = (posSeconds * 1000).toLong()
     }
 
@@ -487,12 +614,13 @@ class MpvVideoPlayer(
 
         when (property) {
             "time-pos" -> {
-                val posSeconds = mpv.getPropertyDouble("time-pos") ?: 0.0
+                if (interrupted || !isFileLoaded) return
+                val posSeconds = mpv.getPropertyDouble("time-pos") ?: return
                 _currentPosition.value = (posSeconds * 1000).toLong()
                 if (_playbackState.value != PlaybackState.PLAYING) refreshPlayerState()
             }
             "duration" -> {
-                val durSeconds = mpv.getPropertyDouble("duration") ?: 0.0
+                val durSeconds = mpv.getPropertyDouble("duration")?.takeIf { it > 0.0 } ?: return
                 _duration.value = (durSeconds * 1000).toLong()
                 if (_chapters.value.isNotEmpty()) refreshChapters()
             }
@@ -639,15 +767,16 @@ class MpvVideoPlayer(
         val seeking = mpv.getPropertyBoolean("seeking") ?: false
         val pausedForCache = mpv.getPropertyBoolean("paused-for-cache") ?: false
 
+        if (manualRetry || interrupted) return
         if (isFileLoaded) {
-            val posSeconds = mpv.getPropertyDouble("time-pos") ?: 0.0
-            _currentPosition.value = (posSeconds * 1000).toLong()
+            mpv.getPropertyDouble("time-pos")?.let { _currentPosition.value = (it * 1000).toLong() }
         }
+        if (eof && !wasBackgrounded && streamInterrupted()) return
 
         val isActuallyPlaying = !isPaused && !isCoreIdle && !eof && filename != null
 
         _playbackState.value = when {
-            eof && !wasBackgrounded -> PlaybackState.ENDED
+            eof && isFileLoaded && pendingMediaState == null && !wasBackgrounded -> PlaybackState.ENDED
             filename == null || !isFileLoaded -> {
                 if (pendingMediaState != null) PlaybackState.BUFFERING else PlaybackState.IDLE
             }
@@ -658,6 +787,7 @@ class MpvVideoPlayer(
             else -> PlaybackState.PLAYING
         }
 
+        if (_playbackState.value == PlaybackState.PLAYING) _recoveryFrame.value = null
         _isPlaying.value = isActuallyPlaying
     }
 
@@ -799,6 +929,7 @@ class MpvVideoPlayer(
     }
 
     fun release() {
+        clearRecovery()
         if (!isInitialized) return
 
         Log.d(TAG, "release() called")
@@ -834,13 +965,23 @@ class MpvVideoPlayer(
 
     fun play() {
         playWhenReady = true
-        if (preparingPlayback) return
+        if (manualRetry && surfaceReady) {
+            val request = currentMediaState ?: return
+            val monitor = StreamRecovery(_currentPosition.value, SystemClock.elapsedRealtime())
+            recovery = monitor
+            reopenStream(request, monitor)
+            scheduleStreamCheck()
+            return
+        }
+        scheduleStreamCheck()
+        if (preparingPlayback || interrupted) return
         if (!isInitialized || isShutdown.get()) return
         player?.command("set", "pause", "no")
     }
 
     fun pause(showPausedScreen: Boolean = false) {
         playWhenReady = false
+        mainHandler.removeCallbacks(checkStream)
         if (!isInitialized || isShutdown.get()) return
         if (showPausedScreen) _showPausedScreen.value = true
         player?.command("set", "pause", "yes")
@@ -854,6 +995,9 @@ class MpvVideoPlayer(
     }
 
     fun stop() {
+        clearRecovery()
+        currentMediaState = null
+        pendingMediaState = null
         cancelStartup()
         Log.d(TAG, "stop() called")
 
@@ -889,6 +1033,7 @@ class MpvVideoPlayer(
     ): Boolean {
         val mediaState = PendingMediaState(videoUrl, headers, startPositionMs, audioTracks, subtitles, perFileOptions)
 
+        clearRecovery()
         cancelStartup()
         playWhenReady = true
         currentMediaState = mediaState
@@ -914,7 +1059,7 @@ class MpvVideoPlayer(
         return loadMediaInternal(mediaState)
     }
 
-    private fun loadMediaInternal(mediaState: PendingMediaState): Boolean {
+    private fun loadMediaInternal(mediaState: PendingMediaState, recovering: Boolean = false): Boolean {
         val mpv = player ?: return false
 
         if (isShutdown.get()) {
@@ -922,7 +1067,12 @@ class MpvVideoPlayer(
             return false
         }
 
-        _mediaLoaded.value = false
+        if (recovery == null && (mediaState.videoUrl.startsWith("https://", true) ||
+                mediaState.videoUrl.startsWith("http://", true))) {
+            recovery = StreamRecovery(mediaState.startPositionMs, SystemClock.elapsedRealtime())
+            scheduleStreamCheck()
+        }
+        if (!recovering) _mediaLoaded.value = false
         isFileLoaded = false
         removeCallbacks(refreshTracksRunnable)
         audioSelectedManually = false
@@ -940,8 +1090,10 @@ class MpvVideoPlayer(
         _currentVideoTrack.value = defaultVideoTrack
         _chapters.value = emptyList()
         _currentChapter.value = null
-        _duration.value = 0L
-        _currentPosition.value = 0L
+        if (!recovering) _duration.value = 0L
+        _bufferCacheDuration.value = 0L
+        _currentPosition.value = mediaState.startPositionMs
+        _isPlaying.value = false
         _audioChannel.value = AudioChannels.Auto
 
         mpv.setPropertyString("http-header-fields", "")
@@ -1199,6 +1351,7 @@ class MpvVideoPlayer(
 
         super.surfaceCreated(holder)
         surfaceReady = true
+        scheduleStreamCheck()
 
         val mpv = player ?: return false
 
@@ -1251,6 +1404,7 @@ class MpvVideoPlayer(
 
         detachVideoOutput()
         surfaceReady = false
+        mainHandler.removeCallbacks(checkStream)
         currentSurfaceHolder = null
         super.surfaceDestroyed(holder)
     }

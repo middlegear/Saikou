@@ -227,7 +227,7 @@ class AnimeWatchAdapter(
                                 if (ep.title != null) "\n${ep.title}" else ""
                             }"
                 binding.animeSourceContinue.setOnClickListener {
-                    fragment.onEpisodeClick(continueEp)
+                    fragment.onEpisodeClick(continueEp, continuePlayback = true)
                 }
 
                 if (fragment.continueEp && fragment.isAdded && !fragment.isDetached) {

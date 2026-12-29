@@ -207,11 +207,18 @@ internal fun offlineManga(context: Context, id: String): Media? {
         countryOfOrigin = item.country, manga = Manga(selectedChapter = item.number, chapters = chapters))
 }
 
-internal fun localPages(link: String): List<MangaImage> {
+internal fun savedPages(context: Context, mediaId: Int, chapter: MangaChapter): List<MangaImage> {
+    Downloads.load(context)
+    val offline = chapter.link.startsWith(OFFLINE_CHAPTER)
     val item = Downloads.items.value.firstOrNull {
-        it.ready && it.manga && link == OFFLINE_CHAPTER + it.id
+        it.ready && it.manga && it.mediaId == mediaId && it.number == chapter.number &&
+            (!offline || chapter.link == OFFLINE_CHAPTER + it.id)
     } ?: return emptyList()
+    return localPages(item)
+}
+
+private fun localPages(item: Download): List<MangaImage> {
     val pages = item.file.listFiles()?.filter { it.isFile }?.sortedBy { it.name }.orEmpty()
-    if (pages.size != item.pageCount) return emptyList()
+    if (pages.size != item.pageCount || pages.any { it.length() == 0L }) return emptyList()
     return pages.map { MangaImage(Uri.fromFile(it).toString()) }
 }

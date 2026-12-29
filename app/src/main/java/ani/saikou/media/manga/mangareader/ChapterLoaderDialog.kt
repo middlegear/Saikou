@@ -43,8 +43,9 @@ class ChapterLoaderDialog : BottomSheetDialogFragment() {
             if (m != null && !loaded) {
                 loaded = true
                 binding.selectorAutoText.text = chp.title
-                lifecycleScope.launch(Dispatchers.IO) {
-                    if(model.loadMangaChapterImages(chp, m.selected!!)) {
+                val app = requireContext().applicationContext
+                viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                    if (model.loadMangaChapterImages(chp, m, app)) {
                         val activity = currActivity()
                         activity?.runOnUiThread {
                             tryWith { dismiss() }

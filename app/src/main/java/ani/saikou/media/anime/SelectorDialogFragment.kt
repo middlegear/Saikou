@@ -4,8 +4,9 @@ import android.graphics.Outline
 import android.view.ViewOutlineProvider
 import ani.saikou.download.Download
 import ani.saikou.download.Downloads
+import ani.saikou.download.downloadedCopy
+import ani.saikou.download.savedDownload
 import ani.saikou.download.DownloadButton
-import ani.saikou.download.confirmDeletion
 import ani.saikou.download.torrentInfoHash
 import ani.saikou.download.MediaTypeTab
 import android.annotation.SuppressLint
@@ -79,7 +80,8 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
                 episode = ep
                 if (ep != null) {
 
-                    fun showServers() {
+                    val app = requireContext().applicationContext
+                    fun showServers(saved: Download? = null) {
                         binding.selectorAutoListContainer.visibility = View.GONE
                         binding.selectorListContainer.visibility = View.VISIBLE
                         binding.selectorRecyclerView.updateLayoutParams<ViewGroup.MarginLayoutParams> {
@@ -87,16 +89,33 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
                         }
                         binding.selectorRecyclerView.itemAnimator = null
                         binding.selectorProgressBar.visibility = View.VISIBLE
-                        val app = requireContext().applicationContext
-                        val download = MutableStateFlow<Download?>(null)
+                        val download = MutableStateFlow(saved)
                         val mediaId = m.id
                         scope.launch(Dispatchers.IO) {
-                            Downloads.load(app)
                             Downloads.items.collect { items ->
                                 download.value = items.firstOrNull {
                                     it.tab == MediaTypeTab.ANIME && it.mediaId == mediaId && it.number == ep.number
                                 }?.takeIf { !it.ready || it.available }
                             }
+                        }
+                        binding.selectorRecyclerView.layoutManager = LinearLayoutManager(requireActivity())
+                        val adapter = ExtractorAdapter(download, saved?.id)
+                        binding.selectorRecyclerView.adapter = adapter
+                        if (saved != null) {
+                            binding.selectorMakeDefault.visibility = View.GONE
+                            val local = ep.downloadedCopy(mediaId) { it.id == saved.id }
+                            if (local == null) {
+                                dismiss()
+                                return
+                            }
+                            adapter.addAll(local.extractors)
+                            adapter.finishLoading()
+                            scope.launch {
+                                download.collect { item ->
+                                    if (item?.id != saved.id || !item.ready) dismiss()
+                                }
+                            }
+                            return
                         }
                         binding.selectorMakeDefault.isEnabled = false
                         scope.launch {
@@ -109,23 +128,12 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
                             val checked = makeDefault
                             requireActivity().lifecycleScope.launch(Dispatchers.IO) { saveData("make_default", checked, app) }
                         }
-                        binding.selectorRecyclerView.layoutManager =
-                            LinearLayoutManager(
-                                requireActivity(),
-                                LinearLayoutManager.VERTICAL,
-                                false
-                            )
-                        val adapter = ExtractorAdapter(download)
-                        binding.selectorRecyclerView.adapter = adapter
-                        scope.launch { download.collect { adapter.updateSavedAction() } }
                         if (!ep.allStreams) {
-                            ep.extractorCallback = {
-                                scope.launch {
-                                    adapter.addAll(listOf(it))
-                                }
-                            }
+                            val source = m.selected!!.source
                             scope.launch(Dispatchers.IO) {
-                                model.loadEpisodeVideos(ep, media!!.selected!!.source)
+                                model.loadEpisodeVideos(ep, source) { server ->
+                                    scope.launch { adapter.addAll(listOf(server)) }
+                                }
                                 withContext(Dispatchers.Main) {
                                     adapter.finishLoading()
                                 }
@@ -135,24 +143,32 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
                             adapter.finishLoading()
                         }
                     }
-                    val server = selected
-                    if (server == null) showServers() else {
-                        binding.selectorListContainer.visibility = View.GONE
-                        binding.selectorAutoListContainer.visibility = View.VISIBLE
-                        binding.selectorAutoText.text = server
-                        val resolving = scope.launch {
-                            val match = resolveDefault(m, ep, server)
-                            if (match == null) {
-                                showServers()
-                            } else {
-                                ep.selectedExtractor = match.server
-                                ep.selectedVideo = match.index
-                                startMPVPlayer(m)
-                            }
+                    scope.launch {
+                        val saved = withContext(Dispatchers.IO) {
+                            Downloads.load(app)
+                            ep.savedDownload(m.id)
                         }
-                        binding.selectorCancel.setOnClickListener {
-                            resolving.cancel()
-                            dismiss()
+                        val server = selected
+                        if (saved != null) showServers(saved)
+                        else if (server == null) showServers()
+                        else {
+                            binding.selectorListContainer.visibility = View.GONE
+                            binding.selectorAutoListContainer.visibility = View.VISIBLE
+                            binding.selectorAutoText.text = server
+                            val resolving = scope.launch {
+                                val match = resolveDefault(m, ep, server)
+                                if (match == null) {
+                                    showServers()
+                                } else {
+                                    ep.selectedExtractor = match.server
+                                    ep.selectedVideo = match.index
+                                    startMPVPlayer(m)
+                                }
+                            }
+                            binding.selectorCancel.setOnClickListener {
+                                resolving.cancel()
+                                dismiss()
+                            }
                         }
                     }
                 }
@@ -186,27 +202,26 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
         }
     }
 
-    fun startMPVPlayer(media: Media) {
+    fun startMPVPlayer(media: Media, local: Episode? = null) {
         prevEpisode = null
         dismiss()
 
         if (launch == true) {
             stopAddingToList()
 
-            MediaBridge.setMedia(media)
+            MediaBridge.setMedia(media, local)
 
             val intent = Intent(requireActivity(), PlayerActivity::class.java)
             startActivity(intent)
         } else {
             model.setEpisode(
-                media.anime!!.episodes!![media.anime.selectedEpisode!!]!!,
+                local ?: media.anime!!.episodes!![media.anime.selectedEpisode!!]!!,
                 "startPlayer"
             )
         }
     }
 
     private fun stopAddingToList() {
-        episode?.extractorCallback = null
         episode?.also {
             it.extractors = it.extractors?.toMutableList()
         }
@@ -241,13 +256,16 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
             }
             if (download.ready && download.torrentio) return -1
             // A refreshed HTTP stream may have a new signed URL.
-            return download.index.takeIf { videos.getOrNull(it)?.quality == download.quality } ?: -1
+            if (download.index in videos.indices && videos[download.index].quality == download.quality) {
+                return download.index
+            }
+            return videos.indices.singleOrNull { videos[it].quality == download.quality } ?: -1
         }
     }
 
     private class Row(val server: Server, val index: Int = -1)
 
-    private inner class ExtractorAdapter(private val download: StateFlow<Download?>) :
+    private inner class ExtractorAdapter(private val download: StateFlow<Download?>, private val savedId: String?) :
         RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         private val rows = mutableListOf<Row>()
         private val sizeFormat = DecimalFormat("#.##")
@@ -258,18 +276,12 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
             return servers.firstOrNull { it.extractor.server.name == item.server && it.selectedIndex(item) >= 0 }
         }
 
+        private fun Row.matches(item: Download): Boolean =
+            if (savedId != null) item.id == savedId
+            else matchingServer(item) === server && server.selectedIndex(item) == index
+
         fun finishLoading() {
             binding.selectorProgressBar.visibility = View.GONE
-            updateSavedAction()
-        }
-
-        // Keep deletion accessible when a release is no longer listed by the provider.
-        fun updateSavedAction() {
-            val saved = download.value?.takeIf {
-                it.ready && binding.selectorProgressBar.visibility == View.GONE && matchingServer(it) == null
-            }
-            binding.selectorDelete.visibility = if (saved == null) View.GONE else View.VISIBLE
-            binding.selectorDelete.setOnClickListener { view -> saved?.confirmDeletion(view.context) }
         }
 
         override fun getItemCount() = rows.size
@@ -286,7 +298,6 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
             }
             if (rows.size > start) {
                 notifyItemRangeInserted(start, rows.size - start)
-                updateSavedAction()
             }
         }
 
@@ -302,7 +313,7 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             val row = rows[position]
             if (holder is StreamViewHolder) {
-                holder.binding.streamName.text = row.server.extractor.server.name
+                holder.binding.streamName.text = if (savedId != null) getString(R.string.downloads_saved) else row.server.extractor.server.name
             } else if (holder is UrlViewHolder) {
                 holder.row = row
                 holder.itemView.invalidateOutline()
@@ -319,6 +330,12 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
             val video = extractor.videos[position]
             binding.urlQuality.text =
                 if (video.quality != null) "${video.quality}p" else "Default Quality"
+            if (savedId != null) {
+                val saved = download.value
+                val bytes = saved?.bytes?.takeIf { it > 0 } ?: saved?.file?.length() ?: 0L
+                val size = android.text.format.Formatter.formatFileSize(binding.root.context, bytes)
+                binding.urlQuality.append(" · $size")
+            }
             binding.urlNote.text = video.extraNote ?: ""
             binding.urlNote.visibility = if (video.extraNote != null) View.VISIBLE else View.GONE
             val magnet = video.file.url.startsWith("magnet:?", true)
@@ -326,9 +343,7 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
                 video.file.url.startsWith("http://", true)
             holder.downloadButton.bind(
                 MediaTypeTab.ANIME, media?.id.toString(), episode?.number.orEmpty(), downloadable,
-                matchesRelease = { download ->
-                    matchingServer(download) === group && group.selectedIndex(download) == position
-                }
+                matchesRelease = { holder.row.matches(it) }
             ) {
                 val current = media
                 val ep = episode
@@ -343,6 +358,8 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
                 if (message != null) {
                     binding.urlNote.text = message
                     binding.urlNote.visibility = View.VISIBLE
+                } else {
+                    dismiss()
                 }
             }
             if (video.format == VideoType.CONTAINER) {
@@ -376,6 +393,12 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
                     }
                 }
                 itemView.setSafeOnClickListener {
+                    if (savedId != null) {
+                        val current = media ?: return@setSafeOnClickListener
+                        val local = episode?.downloadedCopy(current.id) { it.id == savedId }
+                        if (local == null) dismiss() else startMPVPlayer(current, local)
+                        return@setSafeOnClickListener
+                    }
                     val extractor = row.server.extractor
                     tryWith(true) {
                         media!!.anime!!.episodes!![media!!.anime!!.selectedEpisode!!]?.selectedExtractor =
@@ -390,10 +413,13 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
                             media!!.selected!!.video = row.index
                             model.saveSelected(media!!.id, media!!.selected!!, requireActivity())
                         }
-                        startMPVPlayer(media!!)
+                        val current = media!!
+                        val local = episode?.downloadedCopy(current.id) { row.matches(it) }
+                        startMPVPlayer(current, local)
                     }
                 }
                 itemView.setOnLongClickListener {
+                    if (savedId != null) return@setOnLongClickListener true
                     val video = row.server.extractor.videos[row.index]
                     val intent = Intent(Intent.ACTION_VIEW).apply {
                         setDataAndType(Uri.parse(video.file.url), "video/*")
@@ -437,7 +463,6 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
     }
 
     override fun onDestroyView() {
-        episode?.extractorCallback = null
         binding.selectorRecyclerView.adapter = null
         super.onDestroyView()
         _binding = null

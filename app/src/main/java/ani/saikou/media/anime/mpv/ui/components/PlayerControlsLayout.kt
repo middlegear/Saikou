@@ -131,6 +131,11 @@ fun PlayerControlsLayout(
 
 
     val isBuffering = playbackState == PlaybackState.BUFFERING
+    val mediaLoaded by viewModel.mediaLoaded.collectAsState()
+    LaunchedEffect(isBuffering, playbackState == PlaybackState.RETRY) {
+        if (isBuffering && mediaLoaded) isControlsVisible = false
+        if (playbackState == PlaybackState.RETRY) isControlsVisible = true
+    }
     val activelyPlaying = playbackState == PlaybackState.PLAYING
     val areYouReadyToRumble = remember(playbackState) {
         playbackState == PlaybackState.BUFFERING || playbackState == PlaybackState.IDLE
@@ -204,10 +209,7 @@ fun PlayerControlsLayout(
         isControlsLocked,
         isBuffering
     ) {
-        if (isBuffering) {
-            isControlsVisible = true
-            return@LaunchedEffect
-        }
+        if (isBuffering) return@LaunchedEffect
         if (isControlsVisible && activelyPlaying && !isControlsLocked) {
             delay(5000.milliseconds)
             isControlsVisible = false
@@ -425,7 +427,7 @@ fun PlayerControlsLayout(
 
             TopControlsPopups(
                 isEnabled = viewModel.torrentSettings.enableStatics && viewModel.torrentSettings.enableTorrentServer,
-                torrentStatVisible = isBuffering && !isControlsLocked && !is2xActive,
+                torrentStatVisible = isBuffering && !mediaLoaded && !isControlsLocked && !is2xActive,
                 torrentStats = torrentStats,
                 videoScaleModeText = currentScaleMode.name,
             )
