@@ -427,7 +427,8 @@ fun PlayerControlsLayout(
 
             TopControlsPopups(
                 isEnabled = viewModel.torrentSettings.enableStatics && viewModel.torrentSettings.enableTorrentServer,
-                torrentStatVisible = isBuffering && !mediaLoaded && !isControlsLocked && !is2xActive,
+                torrentStatVisible = (!mediaLoaded || isBuffering) && playbackState != PlaybackState.RETRY &&
+                        !isControlsLocked && !is2xActive,
                 torrentStats = torrentStats,
                 videoScaleModeText = currentScaleMode.name,
             )

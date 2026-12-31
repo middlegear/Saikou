@@ -162,7 +162,8 @@ fun PlayerScreen(
                 progress = bufferProgress,
                 stats = torrentStats,
                 logoUrl = episodeUiState.logo,
-                isTorrentEnabled = viewModel.torrentSettings.enableTorrentServer
+                isTorrentEnabled = viewModel.torrentSettings.enableTorrentServer,
+                metricsEnabled = viewModel.torrentSettings.enableStatics
             )
         }
 

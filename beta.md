@@ -1,8 +1,8 @@
-## Version 1.5.0-beta (30/12/2026)
+## Version 1.5.1-beta (31/12/2026)
 
-### Features
-- **Downloads** — Notification for completed downloads.
+### Fixes
+- **Torrent stats** — With stats enabled, the player now shows them after the video scale notice if the torrent is still loading or buffering.
+- **Anizone** — Updated the source domain to anizone.st.
 
 ### Changes
-- **Settings:** Re-written in compose.
-
+- **Loading screen** — A single row shows loading messages, then switches to speed, seeds and peers when stats are enabled. Removed the downloaded percentage.

@@ -27,7 +27,8 @@ fun LoadingScreen(
     logoUrl: String?,
     progress: Float,
     stats: TorrentStats?,
-    isTorrentEnabled: Boolean
+    isTorrentEnabled: Boolean,
+    metricsEnabled: Boolean
 ) {
     val showTorrentStats = stats != null && isTorrentEnabled
 
@@ -95,10 +96,9 @@ fun LoadingScreen(
         stats.stage == TorrentStats.Stage.METADATA_DOWNLOAD -> "Fetching metadata..."
         stats.stage == TorrentStats.Stage.HTTP_HANDOFF -> "Preparing stream..."
         stats.stage == TorrentStats.Stage.ERROR -> "Failed to load torrent"
+        stats.stage == TorrentStats.Stage.READY -> null
         else -> "Initializing..."
     }
-
-    val showDetailedStats = showTorrentStats && stats.stage == TorrentStats.Stage.READY
 
     Box(modifier = Modifier.fillMaxSize()) {
         // 1. Fullscreen Backdrop Banner
@@ -230,30 +230,25 @@ fun LoadingScreen(
         }
 
         // 4. Bottom Torrent Stats
-        if (showTorrentStats && stats != null) {
+        if (showTorrentStats) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 48.dp),
                 contentAlignment = Alignment.Center
             ) {
-                if (showDetailedStats) {
+                if (statusText != null) {
+                    Text(
+                        text = statusText,
+                        color = Color.White,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 15.sp
+                    )
+                } else if (metricsEnabled) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = "Downloaded:",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp
-                        )
-                        Text(
-                            text = String.format(Locale.ROOT, "%.2f%%", stats.progress.coerceIn(0f, 1f) * 100f),
-                            color = Color.White,
-                            fontSize = 15.sp
-                        )
-                        Text(text = "•", color = Color.White.copy(alpha = 0.5f), fontSize = 15.sp)
                         Text(
                             text = "Speed:",
                             color = Color.White,
@@ -290,13 +285,6 @@ fun LoadingScreen(
                             fontSize = 15.sp
                         )
                     }
-                } else if (statusText != null) {
-                    Text(
-                        text = statusText,
-                        color = Color.White,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 15.sp
-                    )
                 }
             }
         }

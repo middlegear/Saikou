@@ -22,7 +22,7 @@ class Anizone : AnimeParser() {
 
     override val name = "Anizone"
     override val saveName = "Anizone"
-    override val hostUrl = "https://anizone.to"
+    override val hostUrl = "https://anizone.st"
     override val isDubAvailableSeparately = false
 
     private data class ParsedEpisode(val number: String, val title: String?, val thumbnail: String?)
