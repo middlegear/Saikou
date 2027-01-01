@@ -36,6 +36,7 @@ import ani.saikou.snackString
 import ani.saikou.statusBarHeight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -90,10 +91,10 @@ class AnimeFragment : Fragment() {
         binding.animeRefresh.setColorSchemeResources(R.color.violet_400)
         binding.animeRefresh.setSlingshotDistance(height + 128)
         binding.animeRefresh.setProgressViewEndTarget(false, height + 128)
-        var spinnerUntil = 0L
+        val updates = BrowseUpdates()
         binding.animeRefresh.setOnRefreshListener {
-            spinnerUntil = android.os.SystemClock.uptimeMillis() + 650L
             val refresh = Refresh.activity[this.hashCode()] ?: return@setOnRefreshListener
+            updates.beginRefresh()
             Anilist.logSwipe("Anime")
             refresh.postValue(true)
         }
@@ -101,7 +102,6 @@ class AnimeFragment : Fragment() {
         binding.animePageRecyclerView.updatePaddingRelative(bottom = navBarHeight + 160f.px)
 
         val animePageAdapter = AnimePageAdapter(viewLifecycleOwner, uiSettings)
-
         var loading = true
         if (model.notSet) {
             model.notSet = false
@@ -132,8 +132,9 @@ class AnimeFragment : Fragment() {
             model.searchResults.page = 1
             model.searchResults.onList = if (checked) null else false
             loading = true
+            val previous = model.searchResults.results.size
             model.searchResults.results.clear()
-            popularAdaptor.notifyDataSetChanged()
+            if (previous > 0) popularAdaptor.notifyItemRangeRemoved(0, previous)
             scope.launch(Dispatchers.IO) {
                 model.loadPopular("ANIME", sort = Anilist.sortBy[1], onList = checked)
             }
@@ -162,23 +163,25 @@ class AnimeFragment : Fragment() {
             if (i) {
                 model.getUpdated().observe(viewLifecycleOwner) {
                     if (it != null) {
-                        animePageAdapter.updateRecent(MediaAdaptor(0, it, requireActivity(), uiSettings = uiSettings))
+                        val shelf = MediaAdaptor(0, it, requireActivity(), uiSettings = uiSettings)
+                        updates.shelf { animePageAdapter.updateRecent(shelf) }
                     }
                 }
                 if (animePageAdapter.trendingViewPager != null) {
                     animePageAdapter.updateHeight()
                     model.getTrending().observe(viewLifecycleOwner) {
                         if (it != null) {
-                            animePageAdapter.updateTrending(
-                                MediaAdaptor(
-                                    if (uiSettings.smallView) 3 else 2,
-                                    it,
-                                    requireActivity(),
-                                    carousel = true,
-                                    uiSettings = uiSettings
-                                )
+                            val trending = MediaAdaptor(
+                                if (uiSettings.smallView) 3 else 2,
+                                it,
+                                requireActivity(),
+                                carousel = true,
+                                uiSettings = uiSettings
                             )
-                            animePageAdapter.updateAvatar()
+                            updates.trending {
+                                animePageAdapter.updateTrending(trending)
+                                animePageAdapter.updateAvatar()
+                            }
                         }
                     }
                 }
@@ -214,11 +217,21 @@ class AnimeFragment : Fragment() {
             }
         }
 
+        updates.prepare(this) {
+            if (!model.loaded) coroutineScope {
+                launch { model.loadTrending(1) }
+                launch { model.loadUpdated() }
+            }
+        }
+
         val live = Refresh.activity.getOrPut(this.hashCode()) { MutableLiveData(false) }
         live.observe(viewLifecycleOwner) { isRefreshing ->
             if (isRefreshing) {
                 scope.launch {
                     try {
+                        updates.awaitPreparation()
+                        val fetchTrending = model.loaded || model.getTrending().value.isNullOrEmpty()
+                        val fetchShelf = model.loaded || model.getUpdated().value.isNullOrEmpty()
                         val includeList = model.searchResults.onList != false
                         val context = requireContext()
                         withContext(Dispatchers.IO) {
@@ -230,8 +243,8 @@ class AnimeFragment : Fragment() {
                             model.loaded = true
 
                             listOf(
-                                async { model.loadTrending(1) },
-                                async { model.loadUpdated() },
+                                async { if (fetchTrending) model.loadTrending(1) },
+                                async { if (fetchShelf) model.loadUpdated() },
                                 async { model.loadPopular("ANIME", sort = Anilist.sortBy[1], onList = includeList) }
                             ).awaitAll()
                         }
@@ -242,9 +255,13 @@ class AnimeFragment : Fragment() {
                         }
                     } finally {
                         live.value = false
-                        val remaining = spinnerUntil - android.os.SystemClock.uptimeMillis()
-                        if (remaining > 0) delay(remaining)
-                        if (live.value != true) _binding?.animeRefresh?.isRefreshing = false
+                        updates.waitForSpinner()
+                        if (live.value != true && _binding != null) {
+                            binding.animeRefresh.isRefreshing = false
+                            if (updates.commit()) {
+                                (activity as? ani.saikou.MainActivity)?.tabAnimations?.refresh(this@AnimeFragment)
+                            }
+                        }
                     }
                 }
             }

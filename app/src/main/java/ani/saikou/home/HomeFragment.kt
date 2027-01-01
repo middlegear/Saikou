@@ -31,7 +31,6 @@ import ani.saikou.media.components.MediaAdaptor
 import ani.saikou.media.user.ListActivity
 import ani.saikou.navBarHeight
 import ani.saikou.setSafeOnClickListener
-import ani.saikou.setSlideIn
 import ani.saikou.setSlideUp
 import ani.saikou.settings.main.SettingsDialogFragment
 import ani.saikou.settings.UserInterfaceSettings
@@ -215,8 +214,6 @@ class HomeFragment : Fragment() {
                         LayoutAnimationController(setSlideUp(uiSettings), 0.25f)
                     binding.homeAnimeList.visibility = View.VISIBLE
                     binding.homeMangaList.visibility = View.VISIBLE
-                    binding.homeListContainer.layoutAnimation =
-                        LayoutAnimationController(setSlideIn(uiSettings), 0.25f)
                 }
             }
         }
@@ -268,6 +265,7 @@ class HomeFragment : Fragment() {
             val refresh = Refresh.activity[1] ?: return@setOnRefreshListener
             spinnerUntil = android.os.SystemClock.uptimeMillis() + 650L
             Anilist.logSwipe("Home")
+            (activity as? MainActivity)?.tabAnimations?.refresh(this)
             refresh.postValue(true)
         }
 

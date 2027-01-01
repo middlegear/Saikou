@@ -1,7 +1,6 @@
 package ani.saikou.home.browse
 
 import android.view.View
-import androidx.core.view.doOnPreDraw
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.recyclerview.widget.RecyclerView
@@ -9,7 +8,6 @@ import androidx.viewpager2.widget.ViewPager2
 import ani.saikou.R
 import com.flaviofaria.kenburnsview.KenBurnsView
 import ani.saikou.MediaPageTransformer
-import ani.saikou.setAnimation
 import ani.saikou.media.components.MediaAdaptor
 import ani.saikou.settings.UserInterfaceSettings
 
@@ -54,13 +52,6 @@ internal class TrendingCarousel(
         }
         view.adapter = adapter
         view.setCurrentItem(adapter.itemCount / 3, false)
-        // The first trending result can arrive after the tab's entrance has finished.
-        view.doOnPreDraw {
-            if (!resumed || view.adapter !== adapter || !android.animation.ValueAnimator.areAnimatorsEnabled()) return@doOnPreDraw
-            val pages = view.getChildAt(0) as? RecyclerView ?: return@doOnPreDraw
-            val card = pages.findViewHolderForAdapterPosition(view.currentItem)?.itemView ?: return@doOnPreDraw
-            if (card.animation == null) setAnimation(card, settings, duration = 260)
-        }
         schedule()
     }
 

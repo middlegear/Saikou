@@ -9,9 +9,14 @@ internal fun SearchResults.mergePopular(incoming: SearchResults, adapter: MediaA
         if (results.size == incoming.results.size &&
             results.indices.all { results[it] === incoming.results[it] }) return
         val fresh = incoming.results.distinctBy { it.id }
+        val previous = results.size
         results.clear()
         results.addAll(fresh)
-        adapter.notifyDataSetChanged()
+        // A full ConcatAdapter invalidation detaches the animated header above Popular.
+        val shared = minOf(previous, fresh.size)
+        if (shared > 0) adapter.notifyItemRangeChanged(0, shared)
+        if (previous > shared) adapter.notifyItemRangeRemoved(shared, previous - shared)
+        if (fresh.size > shared) adapter.notifyItemRangeInserted(shared, fresh.size - shared)
         return
     }
     if (incoming.page <= page) return

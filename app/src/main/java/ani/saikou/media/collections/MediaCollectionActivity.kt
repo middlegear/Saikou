@@ -29,6 +29,7 @@ import ani.saikou.R
 import ani.saikou.Refresh
 import ani.saikou.compose.LargeMediaCard
 import ani.saikou.compose.MediaGridCard
+import ani.saikou.compose.mediaEntrance
 import ani.saikou.compose.SaikouTheme
 import ani.saikou.initActivity
 import ani.saikou.loadData
@@ -234,8 +235,11 @@ abstract class MediaCollectionActivity : AppCompatActivity() {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(titles, key = { it.id }) { media ->
-                val modifier = if (motion) Modifier.animateItem() else Modifier
-                Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                val modifier = if (motion) Modifier.animateItem(fadeInSpec = null) else Modifier
+                val card = modifier.fillMaxWidth().mediaEntrance(settings, media.id) {
+                    state.layoutInfo.visibleItemsInfo.any { it.key == media.id }
+                }
+                Box(card, contentAlignment = Alignment.TopCenter) {
                     if (grid) {
                         val entry = if (calendar) media.copy(relation = stringResource(R.string.episode_num, media.relation.orEmpty())) else media
                         MediaGridCard(entry, Modifier.widthIn(max = 108.dp).fillMaxWidth())

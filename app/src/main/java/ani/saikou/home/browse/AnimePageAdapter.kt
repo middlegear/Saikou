@@ -4,7 +4,6 @@ import android.content.Intent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.LayoutAnimationController
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
@@ -21,8 +20,6 @@ import ani.saikou.media.components.MediaAdaptor
 import ani.saikou.media.search.SearchActivity
 import ani.saikou.px
 import ani.saikou.setSafeOnClickListener
-import ani.saikou.setSlideIn
-import ani.saikou.setSlideUp
 import ani.saikou.settings.main.SettingsDialogFragment
 import ani.saikou.settings.UserInterfaceSettings
 import ani.saikou.statusBarHeight
@@ -112,9 +109,6 @@ class AnimePageAdapter(owner: androidx.lifecycle.LifecycleOwner, private val uiS
     fun updateTrending(adaptor: MediaAdaptor) {
         binding.animeTrendingProgressBar.visibility = View.GONE
         carousel.bind(binding.animeTrendingViewPager, adaptor)
-
-        binding.animeTitleContainer.startAnimation(setSlideUp(uiSettings))
-        binding.animeSeasonsCont.layoutAnimation = LayoutAnimationController(setSlideIn(uiSettings), 0.25f)
     }
 
     fun updateRecent(adaptor: MediaAdaptor) {
@@ -125,9 +119,7 @@ class AnimePageAdapter(owner: androidx.lifecycle.LifecycleOwner, private val uiS
         binding.animeUpdatedRecyclerView.visibility = View.VISIBLE
 
         binding.animeRecently.visibility = View.VISIBLE
-        binding.animeRecently.startAnimation(setSlideUp(uiSettings))
         binding.animePopular.visibility = View.VISIBLE
-        binding.animePopular.startAnimation(setSlideUp(uiSettings))
     }
 
     fun updateAvatar() {

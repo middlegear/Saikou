@@ -26,7 +26,6 @@ import androidx.core.animation.doOnEnd
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.view.doOnAttach
-import androidx.core.view.doOnPreDraw
 import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
@@ -34,9 +33,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.viewpager2.adapter.FragmentStateAdapter
-import androidx.recyclerview.widget.RecyclerView
-import androidx.cardview.widget.CardView
-import ani.saikou.media.components.MediaAdaptor
 import ani.saikou.connections.anilist.Anilist
 import ani.saikou.connections.anilist.AnilistHomeViewModel
 import ani.saikou.databinding.ActivityMainBinding
@@ -75,9 +71,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private lateinit var binding: ActivityMainBinding
-    internal var splashCoveringCards = false
-        private set
-    private var cardEntrancePending = true
+    internal val tabAnimations = TabAnimations { uiSettings }
     private var load = false
     private var uiSettings = UserInterfaceSettings()
 
@@ -199,13 +193,14 @@ class MainActivity : AppCompatActivity() {
                 object : FragmentManager.FragmentLifecycleCallbacks() {
                     override fun onFragmentResumed(fm: FragmentManager, f: Fragment) {
                         if (f is AnimeFragment || f is MangaFragment || f is HomeFragment) {
-                            scheduleCardEntrances(f)
+                            tabAnimations.onResume(f, binding.viewpager.currentItem)
                         }
                     }
                 }, false
             )
             mainViewPager.adapter = ViewPagerAdapter(supportFragmentManager, lifecycle)
-            mainViewPager.setPageTransformer(ZoomOutPageTransformer(uiSettings))
+            // Keep the three tab layouts ready so the first tap doesn't inflate a whole page.
+            mainViewPager.offscreenPageLimit = 2
 
             navbar.setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
                 override fun onTabSelected(
@@ -393,11 +388,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         val freshSettings = loadData<UserInterfaceSettings>("ui_settings") ?: return
-        if (freshSettings.layoutAnimations != uiSettings.layoutAnimations ||
-            freshSettings.animationSpeed != uiSettings.animationSpeed
-        ) {
-            binding.viewpager.setPageTransformer(ZoomOutPageTransformer(freshSettings))
-        }
         uiSettings = freshSettings
 
         if (freshSettings.defaultStartUpTab != lastAppliedStartTab) {
@@ -415,64 +405,27 @@ class MainActivity : AppCompatActivity() {
 
     private fun beginSplashExit() {
         // Keep the pager attached and laid out so cache reads and binding can run immediately.
-        splashCoveringCards = true
-        cardEntrancePending = true
+        tabAnimations.cover()
         binding.viewpager.alpha = 0f
     }
 
     private fun finishSplashExit() {
-        if (!splashCoveringCards || isDestroyed) return
-        splashCoveringCards = false
+        if (!tabAnimations.covered || isDestroyed) return
+        tabAnimations.uncover()
         val pager = binding.viewpager
         pager.alpha = 1f
         // The startup tab can already be selected without ever causing a page change.
         supportFragmentManager.fragments.firstOrNull {
             it.isResumed && (it is AnimeFragment || it is MangaFragment || it is HomeFragment)
-        }?.let(::scheduleCardEntrances)
+        }?.let { tabAnimations.onResume(it, pager.currentItem) }
     }
 
     private fun showTab(index: Int) {
         selectedOption = index
         val pager = binding.viewpager
         if (pager.currentItem == index) return
-        cardEntrancePending = true
+        tabAnimations.select()
         pager.setCurrentItem(index, false)
-    }
-
-    private fun scheduleCardEntrances(fragment: Fragment) {
-        if (splashCoveringCards || !cardEntrancePending) return
-        val page = fragment.view ?: return
-        // A cold tab's fragment may not exist yet when the pager changes its current index.
-        page.doOnPreDraw {
-            if (splashCoveringCards || !fragment.isResumed || !cardEntrancePending) return@doOnPreDraw
-            cardEntrancePending = false
-            if (!uiSettings.layoutAnimations ||
-                uiSettings.animationSpeed <= 0f || !android.animation.ValueAnimator.areAnimatorsEnabled()
-            ) return@doOnPreDraw
-            replayCardEntrances(page)
-        }
-        page.invalidate()
-    }
-
-    private fun replayCardEntrances(page: View) {
-        val bounds = android.graphics.Rect()
-        var order = 0
-        fun visit(view: View) {
-            if (view.visibility != View.VISIBLE) return
-            val parent = view.parent as? RecyclerView
-            if (view is CardView || parent?.getChildViewHolder(view)?.bindingAdapter is MediaAdaptor) {
-                if (view.getGlobalVisibleRect(bounds)) {
-                    setAnimation(view, uiSettings, duration = 260)
-                    view.animation?.startOffset = (order.coerceAtMost(8) * 24 * uiSettings.animationSpeed).toLong()
-                    order++
-                }
-                return
-            }
-            if (view is ViewGroup) {
-                for (i in 0 until view.childCount) visit(view.getChildAt(i))
-            }
-        }
-        visit(page)
     }
 
     private class ViewPagerAdapter(fragmentManager: FragmentManager, lifecycle: Lifecycle) :

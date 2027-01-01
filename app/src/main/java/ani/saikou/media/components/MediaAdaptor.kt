@@ -9,6 +9,7 @@ import android.view.animation.AccelerateDecelerateInterpolator
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.content.ContextCompat
 import androidx.core.view.updateLayoutParams
+import androidx.core.view.doOnPreDraw
 import androidx.fragment.app.FragmentActivity
 import androidx.recyclerview.widget.RecyclerView
 import ani.saikou.*
@@ -234,9 +235,22 @@ class MediaAdaptor(
         return if (carousel && count > 1) count * 3 else count
     }
 
+    private var firstBatch = true
+
     override fun onViewAttachedToWindow(holder: RecyclerView.ViewHolder) {
-        if ((activity as? ani.saikou.MainActivity)?.splashCoveringCards == true) return
-        if (type == 0 || type == 1) setAnimation(holder.itemView, uiSettings)
+        if (type != 0 && type != 1) return
+        val main = activity as? MainActivity
+        val card = holder.itemView
+        if (type == 1) {
+            // Start the original timed entrance on attachment, including cached rows
+            // that RecyclerView brings back without another bind on a reverse fling.
+            if (main?.tabAnimations?.covered != true) setAnimation(card, uiSettings)
+        } else if (main == null) {
+            setAnimation(card, uiSettings, duration = 180, list = floatArrayOf(0.94f, 1f, 0.94f, 1f))
+        } else {
+            main.tabAnimations.cardAttached(card, firstBatch)
+            if (firstBatch) card.doOnPreDraw { firstBatch = false }
+        }
     }
 
     override fun onViewDetachedFromWindow(holder: RecyclerView.ViewHolder) {

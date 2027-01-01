@@ -31,8 +31,8 @@ import ani.saikou.snackString
 import ani.saikou.statusBarHeight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.max
@@ -80,10 +80,10 @@ class MangaFragment : Fragment() {
         binding.mangaRefresh.setColorSchemeResources(R.color.violet_400)
         binding.mangaRefresh.setSlingshotDistance(height + 128)
         binding.mangaRefresh.setProgressViewEndTarget(false, height + 128)
-        var spinnerUntil = 0L
+        val updates = BrowseUpdates()
         binding.mangaRefresh.setOnRefreshListener {
-            spinnerUntil = android.os.SystemClock.uptimeMillis() + 650L
             val refresh = Refresh.activity[this.hashCode()] ?: return@setOnRefreshListener
+            updates.beginRefresh()
             Anilist.logSwipe("Manga")
             refresh.postValue(true)
         }
@@ -119,23 +119,25 @@ class MangaFragment : Fragment() {
             if (i == true) {
                 model.getTopRatedManga().observe(viewLifecycleOwner) {
                     if (it != null) {
-                        mangaPageAdapter.updateNovel(MediaAdaptor(0, it, requireActivity(), uiSettings = uiSettings))
+                        val shelf = MediaAdaptor(0, it, requireActivity(), uiSettings = uiSettings)
+                        updates.shelf { mangaPageAdapter.updateNovel(shelf) }
                     }
                 }
                 if (mangaPageAdapter.trendingViewPager != null) {
                     mangaPageAdapter.updateHeight()
                     model.getTrending().observe(viewLifecycleOwner) {
                         if (it != null) {
-                            mangaPageAdapter.updateTrending(
-                                MediaAdaptor(
-                                    if (uiSettings.smallView) 3 else 2,
-                                    it,
-                                    requireActivity(),
-                                    carousel = true,
-                                    uiSettings = uiSettings
-                                )
+                            val trending = MediaAdaptor(
+                                if (uiSettings.smallView) 3 else 2,
+                                it,
+                                requireActivity(),
+                                carousel = true,
+                                uiSettings = uiSettings
                             )
-                            mangaPageAdapter.updateAvatar()
+                            updates.trending {
+                                mangaPageAdapter.updateTrending(trending)
+                                mangaPageAdapter.updateAvatar()
+                            }
                         }
                     }
                 }
@@ -148,8 +150,9 @@ class MangaFragment : Fragment() {
             model.searchResults.page = 1
             model.searchResults.onList = if (checked) null else false
             loading = true
+            val previous = model.searchResults.results.size
             model.searchResults.results.clear()
-            popularAdaptor.notifyDataSetChanged()
+            if (previous > 0) popularAdaptor.notifyItemRangeRemoved(0, previous)
             scope.launch(Dispatchers.IO) {
                 model.loadPopular("MANGA", sort = Anilist.sortBy[1], onList = checked)
             }
@@ -174,11 +177,21 @@ class MangaFragment : Fragment() {
             }
         }
 
+        updates.prepare(this) {
+            if (!model.loaded) coroutineScope {
+                launch { model.loadTrending() }
+                launch { model.loadTopRatedManga() }
+            }
+        }
+
         val live = Refresh.activity.getOrPut(this.hashCode()) { MutableLiveData(false) }
         live.observe(viewLifecycleOwner) { isRefreshing ->
             if (isRefreshing) {
                 scope.launch {
                     try {
+                        updates.awaitPreparation()
+                        val fetchTrending = model.loaded || model.getTrending().value.isNullOrEmpty()
+                        val fetchShelf = model.loaded || model.getTopRatedManga().value.isNullOrEmpty()
                         val includeList = model.searchResults.onList != false
                         val context = requireContext()
                         withContext(Dispatchers.IO) {
@@ -190,8 +203,8 @@ class MangaFragment : Fragment() {
                             model.loaded = true
 
                             listOf(
-                                async { model.loadTrending() },
-                                async { model.loadTopRatedManga() },
+                                async { if (fetchTrending) model.loadTrending() },
+                                async { if (fetchShelf) model.loadTopRatedManga() },
                                 async { model.loadPopular("MANGA", sort = Anilist.sortBy[1], onList = includeList) }
                             ).awaitAll()
                         }
@@ -202,9 +215,13 @@ class MangaFragment : Fragment() {
                         }
                     } finally {
                         live.value = false
-                        val remaining = spinnerUntil - android.os.SystemClock.uptimeMillis()
-                        if (remaining > 0) delay(remaining)
-                        if (live.value != true) _binding?.mangaRefresh?.isRefreshing = false
+                        updates.waitForSpinner()
+                        if (live.value != true && _binding != null) {
+                            binding.mangaRefresh.isRefreshing = false
+                            if (updates.commit()) {
+                                (activity as? ani.saikou.MainActivity)?.tabAnimations?.refresh(this@MangaFragment)
+                            }
+                        }
                     }
                 }
             }

@@ -328,17 +328,38 @@ class ZoomOutPageTransformer(private val uiSettings: UserInterfaceSettings) :
     override fun transformPage(view: View, position: Float) {
         if (position == 0f && uiSettings.layoutAnimations && uiSettings.animationSpeed > 0f && activePage?.get() !== view) {
             activePage = java.lang.ref.WeakReference(view)
-            setAnimation(
-                view,
-                uiSettings,
-                300,
-                floatArrayOf(1.3f, 1f, 1.3f, 1f),
-                0.5f to 0f
-            )
-            ObjectAnimator.ofFloat(view, "alpha", 0f, 1.0f)
-                .setDuration((200 * uiSettings.animationSpeed).toLong()).start()
+            animatePageBounce(view, uiSettings)
         }
     }
+}
+
+internal fun animatePageBounce(view: View, settings: UserInterfaceSettings) {
+    if (!settings.layoutAnimations || settings.animationSpeed <= 0f ||
+        !android.animation.ValueAnimator.areAnimatorsEnabled()
+    ) return
+    // Keep the original top-centred bounce in sync with the bottom bar.
+    view.startAnimation(AnimationSet(false).apply {
+        addAnimation(ScaleAnimation(
+            1.3f, 1f, 1.3f, 1f,
+            Animation.RELATIVE_TO_SELF, 0.5f, Animation.RELATIVE_TO_SELF, 0f
+        ).apply {
+            duration = (300 * settings.animationSpeed).toLong()
+            interpolator = AnimationUtils.loadInterpolator(view.context, R.anim.over_shoot)
+        })
+        addAnimation(AlphaAnimation(0f, 1f).apply {
+            duration = (200 * settings.animationSpeed).toLong()
+        })
+    })
+}
+
+internal fun slideInCard(view: View, settings: UserInterfaceSettings, position: Int = 0) {
+    if (!settings.layoutAnimations || settings.animationSpeed <= 0f ||
+        !android.animation.ValueAnimator.areAnimatorsEnabled()
+    ) return
+    view.startAnimation(setSlideIn(settings).apply {
+        // Match the original LayoutAnimationController delay for visible cards.
+        startOffset = (duration * 0.25f * position.coerceAtLeast(0)).toLong()
+    })
 }
 
 private val cardInterpolator = OvershootInterpolator(1.4f)
@@ -350,7 +371,9 @@ fun setAnimation(
     list: FloatArray = floatArrayOf(0.0f, 1.0f, 0.0f, 1.0f),
     pivot: Pair<Float, Float> = 0.5f to 0.5f
 ) {
-    if (uiSettings.layoutAnimations && uiSettings.animationSpeed > 0f) {
+    if (uiSettings.layoutAnimations && uiSettings.animationSpeed > 0f &&
+        android.animation.ValueAnimator.areAnimatorsEnabled()
+    ) {
         val anim = ScaleAnimation(
             list[0],
             list[1],

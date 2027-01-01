@@ -19,7 +19,6 @@ import ani.saikou.media.components.MediaAdaptor
 import ani.saikou.media.search.SearchActivity
 import ani.saikou.px
 import ani.saikou.setSafeOnClickListener
-import ani.saikou.setSlideUp
 import ani.saikou.settings.main.SettingsDialogFragment
 import ani.saikou.settings.UserInterfaceSettings
 import ani.saikou.statusBarHeight
@@ -102,8 +101,6 @@ class MangaPageAdapter(owner: androidx.lifecycle.LifecycleOwner, private val uiS
     fun updateTrending(adaptor: MediaAdaptor) {
         binding.mangaTrendingProgressBar.visibility = View.GONE
         carousel.bind(binding.mangaTrendingViewPager, adaptor)
-
-        binding.mangaTitleContainer.startAnimation(setSlideUp(uiSettings))
     }
 
     fun updateNovel(adaptor: MediaAdaptor) {
@@ -114,9 +111,7 @@ class MangaPageAdapter(owner: androidx.lifecycle.LifecycleOwner, private val uiS
         binding.mangaNovelRecyclerView.visibility = View.VISIBLE
 
         binding.mangaNovel.visibility = View.VISIBLE
-        binding.mangaNovel.startAnimation(setSlideUp(uiSettings))
         binding.mangaPopular.visibility = View.VISIBLE
-        binding.mangaPopular.startAnimation(setSlideUp(uiSettings))
     }
 
     fun updateAvatar() {

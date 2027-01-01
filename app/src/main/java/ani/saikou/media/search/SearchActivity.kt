@@ -58,6 +58,8 @@ import ani.saikou.R
 import ani.saikou.compose.BgBlack
 import ani.saikou.compose.LargeMediaCard
 import ani.saikou.compose.CompactMediaCard
+import ani.saikou.compose.mediaEntrance
+import ani.saikou.settings.UserInterfaceSettings
 import ani.saikou.compose.LocalCustomPalette
 import ani.saikou.compose.SaikouTheme
 import ani.saikou.compose.surfaceVariantDark
@@ -76,6 +78,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class SearchActivity : AppCompatActivity() {
+    private val settings by lazy { loadData<UserInterfaceSettings>("ui_settings") ?: UserInterfaceSettings() }
     val model: AnilistSearch by viewModels()
 
     var style: Int = 0
@@ -392,6 +395,9 @@ class SearchActivity : AppCompatActivity() {
                                 items(mediaList, key = { it.id }, contentType = { "media" }) { media ->
                                     CompactMediaCard(
                                         media = media,
+                                        modifier = Modifier.mediaEntrance(settings, media.id) {
+                                            gridState.layoutInfo.visibleItemsInfo.any { it.key == media.id }
+                                        },
                                         searchResult = true,
 
                                         onClick = {
@@ -470,8 +476,10 @@ class SearchActivity : AppCompatActivity() {
                             else -> {
                                 items(mediaList, key = { it.id }, contentType = { "media" }) { media ->
                                     LargeMediaCard(
-
                                         media = media,
+                                        modifier = Modifier.mediaEntrance(settings, media.id) {
+                                            listState.layoutInfo.visibleItemsInfo.any { it.key == media.id }
+                                        },
                                         navBg = navBg,
                                         primary = primary,
                                         onClick = {
