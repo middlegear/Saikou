@@ -20,9 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
-import com.google.android.material.color.MaterialColors
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -63,9 +60,7 @@ internal val settingsAccent: Color
     }
 
 internal val settingsBackground: Color
-    @Composable get() = Color(MaterialColors.getColor(
-        LocalContext.current, android.R.attr.colorBackground, MaterialTheme.colorScheme.background.toArgb()
-    ))
+    @Composable get() = MaterialTheme.colorScheme.background
 
 internal val settingsCard: Color
     @Composable get() = if (LocalCustomPalette.current) MaterialTheme.colorScheme.surfaceContainer else if (MaterialTheme.colorScheme.background == BgBlack) surfaceVariantDark else Color(0xFFFAFAFC)

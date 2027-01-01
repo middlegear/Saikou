@@ -22,8 +22,10 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,6 +61,7 @@ import ani.saikou.compose.BgBlack
 import ani.saikou.compose.LargeMediaCard
 import ani.saikou.compose.CompactMediaCard
 import ani.saikou.compose.mediaEntrance
+import ani.saikou.compose.visibleRows
 import ani.saikou.settings.UserInterfaceSettings
 import ani.saikou.compose.LocalCustomPalette
 import ani.saikou.compose.SaikouTheme
@@ -144,13 +147,16 @@ class SearchActivity : AppCompatActivity() {
         val focusManager = LocalFocusManager.current
         val gridState = rememberLazyGridState()
         val listState = rememberLazyListState()
+        // Both layouts have one search header before the results.
+        val gridRows = gridState.visibleRows()
+        val listRows = listState.visibleRows()
 
         var query by remember { mutableStateOf(result.search.orEmpty()) }
         var viewStyle by remember { mutableIntStateOf(style) }
         var adult by remember { mutableStateOf(result.isAdult) }
         var onList by remember { mutableStateOf(result.onList) }
         var chips by remember { mutableStateOf(result.toChipList()) }
-        var mediaList by remember { mutableStateOf(result.results.toList()) }
+        val mediaList = remember { result.results.toMutableStateList() }
         var hasNextPage by remember { mutableStateOf(result.hasNextPage) }
         var isSearching by remember { mutableStateOf(false) }
         var isLoadingMore by remember { mutableStateOf(false) }
@@ -178,14 +184,16 @@ class SearchActivity : AppCompatActivity() {
             if (page == 1) {
                 seenIds.clear()
                 result.results.clear()
+                mediaList.clear()
                 model.pendingSearch = false
             }
             if (response != null) {
                 result.page = page
-                response.results.filterTo(result.results) { seenIds.add(it.id) }
+                val additions = response.results.filter { seenIds.add(it.id) }
+                result.results.addAll(additions)
+                mediaList.addAll(additions)
             }
             result.hasNextPage = response?.hasNextPage == true
-            mediaList = result.results.toList()
             hasNextPage = result.hasNextPage
             isSearching = false
             isLoadingMore = false
@@ -221,26 +229,19 @@ class SearchActivity : AppCompatActivity() {
             }
         }
 
-        val gridNearEnd by remember {
-            derivedStateOf {
-                val layout = gridState.layoutInfo
-                val lastVisible = layout.visibleItemsInfo.lastOrNull()?.index ?: 0
-                layout.totalItemsCount > 0 && lastVisible >= layout.totalItemsCount - 6
+        val nearEnd by remember(viewStyle, gridState, listState) {
+            derivedStateOf(structuralEqualityPolicy()) {
+                if (viewStyle == 0) {
+                    val rows = gridRows.value
+                    !rows.isEmpty() && rows.last >= gridState.layoutInfo.totalItemsCount - 6
+                } else {
+                    val rows = listRows.value
+                    !rows.isEmpty() && rows.last >= listState.layoutInfo.totalItemsCount - 4
+                }
             }
         }
-        LaunchedEffect(gridNearEnd, viewStyle, mediaList.size) {
-            if (viewStyle == 0 && gridNearEnd) loadMore()
-        }
-
-        val listNearEnd by remember {
-            derivedStateOf {
-                val layout = listState.layoutInfo
-                val lastVisible = layout.visibleItemsInfo.lastOrNull()?.index ?: 0
-                layout.totalItemsCount > 0 && lastVisible >= layout.totalItemsCount - 4
-            }
-        }
-        LaunchedEffect(listNearEnd, viewStyle, mediaList.size) {
-            if (viewStyle == 1 && listNearEnd) loadMore()
+        LaunchedEffect(nearEnd, viewStyle, mediaList.size) {
+            if (nearEnd) loadMore()
         }
 
         val isAnime = result.type.equals("ANIME", true)
@@ -392,12 +393,10 @@ class SearchActivity : AppCompatActivity() {
                                 }
                             }
                             else -> {
-                                items(mediaList, key = { it.id }, contentType = { "media" }) { media ->
+                                itemsIndexed(mediaList, key = { _, media -> media.id }, contentType = { _, _ -> "media" }) { index, media ->
                                     CompactMediaCard(
                                         media = media,
-                                        modifier = Modifier.mediaEntrance(settings, media.id) {
-                                            gridState.layoutInfo.visibleItemsInfo.any { it.key == media.id }
-                                        },
+                                        modifier = Modifier.mediaEntrance(settings, media.id, index + 1, gridRows),
                                         searchResult = true,
 
                                         onClick = {
@@ -474,12 +473,10 @@ class SearchActivity : AppCompatActivity() {
                                 }
                             }
                             else -> {
-                                items(mediaList, key = { it.id }, contentType = { "media" }) { media ->
+                                itemsIndexed(mediaList, key = { _, media -> media.id }, contentType = { _, _ -> "media" }) { index, media ->
                                     LargeMediaCard(
                                         media = media,
-                                        modifier = Modifier.mediaEntrance(settings, media.id) {
-                                            listState.layoutInfo.visibleItemsInfo.any { it.key == media.id }
-                                        },
+                                        modifier = Modifier.mediaEntrance(settings, media.id, index + 1, listRows),
                                         navBg = navBg,
                                         primary = primary,
                                         onClick = {

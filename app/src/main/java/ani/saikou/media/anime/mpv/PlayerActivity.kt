@@ -63,7 +63,7 @@ class PlayerActivity : AppCompatActivity() {
         if (!media.offline && showProgressDialog && Anilist.userid != null && if (media.isAdult) playerModel.settings.updateForH else true) {
             playerModel.setDialogShowing(true)
 
-            AlertDialog.Builder(this, R.style.DialogTheme)
+            AlertDialog.Builder(this, R.style.PlayerProgressDialog)
                 .setTitle(getString(R.string.auto_update, media.userPreferredName))
                 .apply {
                     setOnCancelListener {

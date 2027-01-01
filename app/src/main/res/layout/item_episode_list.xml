@@ -8,7 +8,7 @@
     android:layout_margin="8dp"
     android:backgroundTintMode="src_atop"
     android:longClickable="true"
-    app:cardBackgroundColor="?attr/colorSurfaceContainer"
+    app:cardBackgroundColor="?attr/saikouPanelColor"
     app:cardCornerRadius="16dp">
 
     <View
@@ -59,7 +59,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="-10dp"
                     android:layout_marginTop="-18dp"
-                    app:cardBackgroundColor="?attr/colorPrimary"
+                    app:cardBackgroundColor="?attr/episodeBadgeColor"
                     app:cardCornerRadius="16dp">
 
                     <TextView
@@ -71,7 +71,7 @@
                         android:layout_marginTop="19dp"
                         android:layout_marginEnd="8dp"
                         android:fontFamily="@font/poppins_bold"
-                        android:textColor="?attr/colorOnPrimary"
+                        android:textColor="?attr/episodeBadgeContentColor"
                         android:textSize="20sp"
                         tools:text="12" />
                 </androidx.cardview.widget.CardView>
@@ -84,7 +84,7 @@
                     android:layout_marginEnd="-8dp"
                     android:layout_marginBottom="-8dp"
                     android:visibility="gone"
-                    app:cardBackgroundColor="?attr/colorPrimary"
+                    app:cardBackgroundColor="?attr/episodeBadgeColor"
                     app:cardCornerRadius="16dp"
                     app:cardElevation="0dp">
 
@@ -105,7 +105,7 @@
                             android:layout_marginEnd="4dp"
                             android:visibility="gone"
                             app:srcCompat="@drawable/baseline_closed_caption_24"
-                            app:tint="?attr/colorOnPrimary"
+                            app:tint="?attr/episodeBadgeContentColor"
                             tools:ignore="ContentDescription" />
 
                         <ImageView
@@ -114,7 +114,7 @@
                             android:layout_height="16dp"
                             android:visibility="gone"
                             app:srcCompat="@drawable/baseline_mic_24"
-                            app:tint="?attr/colorOnPrimary"
+                            app:tint="?attr/episodeBadgeContentColor"
                             tools:ignore="ContentDescription" />
 
                     </LinearLayout>
@@ -212,6 +212,7 @@
         android:layout_margin="8dp"
         android:visibility="gone"
         app:srcCompat="@drawable/ic_round_remove_red_eye_24"
+        app:tint="?attr/colorOnSurface"
         tools:ignore="ContentDescription" />
 
 </androidx.cardview.widget.CardView>

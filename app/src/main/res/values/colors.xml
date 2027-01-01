@@ -14,6 +14,7 @@
     <color name="bg_opp">@color/bg_black</color>
     <color name="fg">#A8000000</color>
     <color name="nav_bg">#fff</color>
+    <color name="player_progress_surface">@android:color/white</color>
     <color name="nav_bg_inv">#00FFFFFF</color>
     <color name="nav_tab">#40000000</color>
     <color name="nav_tab_disabled">#19000000</color>

@@ -1,4 +1,9 @@
 <resources>
+    <color name="accent_red">#FFB3B6</color>
+    <color name="accent_amber">#FFCA64</color>
+    <color name="accent_green">#8DDC91</color>
+    <color name="accent_cyan">#64D8F2</color>
+    <color name="accent_indigo">#BAB4FF</color>
     <color name="accent_blue">#91A6FF</color>
     <style name="AccentBlue">
         <item name="colorPrimary">@color/accent_blue</item>

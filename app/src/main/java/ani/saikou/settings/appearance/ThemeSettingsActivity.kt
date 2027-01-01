@@ -41,30 +41,34 @@ class ThemeSettingsActivity : AppCompatActivity() {
             }
             SettingsGroup(R.string.theme_colors) {
                 SettingsToggle(R.string.theme_amoled, palette.amoled, enabled = mode != false) {
-                    MaterialPalette.save(this@ThemeSettingsActivity, palette.copy(amoled = it))
+                    MaterialPalette.switchAmoled(this@ThemeSettingsActivity, it)
                     recreate()
                 }
                 SettingsToggle(R.string.material_theme, palette.material) {
-                    MaterialPalette.save(this@ThemeSettingsActivity, palette.copy(material = it))
+                    MaterialPalette.switchMaterial(this@ThemeSettingsActivity, it)
                     recreate()
                 }
             }
-            if (!palette.material) {
-                SettingsGroup(R.string.theme_accent) {
-                    Row(Modifier.fillMaxWidth().selectableGroup().padding(vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly) {
-                        Accent.entries.forEach { accent ->
-                            val label = stringResource(accent.label)
-                            val selected = palette.accent == accent
-                            Box(Modifier.weight(1f).height(52.dp)
-                                .semantics { contentDescription = label }
-                                .selectable(selected, role = Role.RadioButton) {
-                                    MaterialPalette.save(this@ThemeSettingsActivity, palette.copy(accent = accent))
-                                }, contentAlignment = Alignment.Center) {
-                                val ring = if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                    else Modifier
-                                Box(Modifier.size(40.dp).then(ring).padding(5.dp)
-                                    .background(colorResource(accent.color), CircleShape))
+            SettingsGroup(R.string.theme_accent) {
+                Column(Modifier.fillMaxWidth().selectableGroup().padding(vertical = 8.dp)) {
+                    Accent.entries.chunked(5).forEach { row ->
+                        Row(Modifier.fillMaxWidth()) {
+                            row.forEach { accent ->
+                                val label = stringResource(accent.label)
+                                val selected = !palette.material && palette.accent == accent
+                                Box(Modifier.weight(1f).height(52.dp)
+                                    .semantics { contentDescription = label }
+                                    .selectable(selected, role = Role.RadioButton) {
+                                        if (!selected) {
+                                            MaterialPalette.selectAccent(this@ThemeSettingsActivity, accent)
+                                            recreate()
+                                        }
+                                    }, contentAlignment = Alignment.Center) {
+                                    val ring = if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                        else Modifier
+                                    Box(Modifier.size(40.dp).then(ring).padding(5.dp)
+                                        .background(colorResource(accent.color), CircleShape))
+                                }
                             }
                         }
                     }

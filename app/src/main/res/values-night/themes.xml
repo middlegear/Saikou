@@ -7,6 +7,9 @@
         <item name="colorSecondaryVariant">@color/violet_400</item>
     </style>
     <style name="MaterialPaletteOverlay">
+        <item name="colorSurface">#1C1B1F</item>
+        <item name="colorOnSurface">#E6E1E5</item>
+        <item name="colorOnSurfaceVariant">#CAC4D0</item>
         <item name="colorPrimary">#D0BCFF</item>
         <item name="colorOnPrimary">#381E72</item>
         <item name="colorSecondary">#CCC2DC</item>

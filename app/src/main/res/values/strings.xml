@@ -937,4 +937,9 @@
     <string name="theme_teal">Teal</string>
     <string name="theme_purple">Purple</string>
     <string name="theme_orange">Orange</string>
+    <string name="theme_red">Red</string>
+    <string name="theme_amber">Amber</string>
+    <string name="theme_green">Green</string>
+    <string name="theme_cyan">Cyan</string>
+    <string name="theme_indigo">Indigo</string>
 </resources>

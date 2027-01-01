@@ -1,5 +1,6 @@
 package ani.saikou.media.character
 
+import ani.saikou.settings.appearance.panelBackground
 import ani.saikou.setLegacyBarColors
 
 import android.os.Bundle
@@ -123,13 +124,13 @@ class CharacterDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChang
 
         if (percentage >= percent && !isCollapsed) {
             isCollapsed = true
-            if (uiSettings.immersiveMode) this.window.setLegacyBarColors(ContextCompat.getColor(this, R.color.nav_bg))
-            binding.characterAppBar.setBackgroundResource(R.color.nav_bg)
+            if (uiSettings.immersiveMode) this.window.setLegacyBarColors(panelBackground)
+            binding.characterAppBar.setBackgroundColor(panelBackground)
         }
         if (percentage <= percent && isCollapsed) {
             isCollapsed = false
             if (uiSettings.immersiveMode) this.window.setLegacyBarColors(ContextCompat.getColor(this, R.color.status))
-            binding.characterAppBar.setBackgroundResource(R.color.bg)
+            binding.characterAppBar.setBackgroundColor(com.google.android.material.color.MaterialColors.getColor(this, android.R.attr.colorBackground, "Character page"))
         }
     }
 }

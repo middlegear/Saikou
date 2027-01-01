@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.*
 import androidx.compose.ui.text.font.FontWeight
@@ -26,10 +27,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.MutableLiveData
 import ani.saikou.R
+import ani.saikou.settings.appearance.panelBackground
 import ani.saikou.Refresh
 import ani.saikou.compose.LargeMediaCard
 import ani.saikou.compose.MediaGridCard
 import ani.saikou.compose.mediaEntrance
+import ani.saikou.compose.visibleRows
 import ani.saikou.compose.SaikouTheme
 import ani.saikou.initActivity
 import ani.saikou.loadData
@@ -46,6 +49,9 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 abstract class MediaCollectionActivity : AppCompatActivity() {
+    private val panelColor by lazy { Color(panelBackground) }
+
+
     protected abstract val calendar: Boolean
     private val model: ListViewModel by viewModels()
     private val anime by lazy { intent.getBooleanExtra("anime", true) }
@@ -87,7 +93,7 @@ abstract class MediaCollectionActivity : AppCompatActivity() {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .background(colorResource(R.color.nav_bg))
+                        .background(panelColor)
                         .statusBarsPadding()
                         .heightIn(min = 48.dp)
                         .padding(start = 24.dp, end = 12.dp),
@@ -161,7 +167,7 @@ abstract class MediaCollectionActivity : AppCompatActivity() {
             snapshotFlow { pager.settledPage }.collect { keys.getOrNull(it)?.let { name -> selected = name } }
         }
         val current = pager.currentPage.coerceIn(keys.indices)
-        PrimaryScrollableTabRow(current, edgePadding = 16.dp, containerColor = colorResource(R.color.nav_bg)) {
+        PrimaryScrollableTabRow(current, edgePadding = 16.dp, containerColor = panelColor) {
             keys.forEachIndexed { i, key ->
                 val label = if (calendar) formatter.format(LocalDate.parse(key)) else
                     labels.getOrNull(standard.indexOf(key)) ?: key
@@ -218,6 +224,7 @@ abstract class MediaCollectionActivity : AppCompatActivity() {
     @Composable
     private fun Titles(titles: List<Media>, grid: Boolean, sort: Int) {
         val state = rememberLazyGridState()
+        val rows = state.visibleRows()
         var appliedSort by rememberSaveable { mutableIntStateOf(sort) }
         if (appliedSort != sort) LaunchedEffect(sort) {
             state.scrollToItem(0)
@@ -234,11 +241,9 @@ abstract class MediaCollectionActivity : AppCompatActivity() {
             horizontalArrangement = Arrangement.spacedBy(if (grid) 10.dp else 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(titles, key = { it.id }) { media ->
+            itemsIndexed(titles, key = { _, media -> media.id }) { index, media ->
                 val modifier = if (motion) Modifier.animateItem(fadeInSpec = null) else Modifier
-                val card = modifier.fillMaxWidth().mediaEntrance(settings, media.id) {
-                    state.layoutInfo.visibleItemsInfo.any { it.key == media.id }
-                }
+                val card = modifier.fillMaxWidth().mediaEntrance(settings, media.id, index, rows)
                 Box(card, contentAlignment = Alignment.TopCenter) {
                     if (grid) {
                         val entry = if (calendar) media.copy(relation = stringResource(R.string.episode_num, media.relation.orEmpty())) else media
@@ -246,7 +251,7 @@ abstract class MediaCollectionActivity : AppCompatActivity() {
                     } else {
                         LargeMediaCard(
                             media,
-                            colorResource(R.color.nav_bg),
+                            panelColor,
                             MaterialTheme.colorScheme.primary,
                             onClick = { startActivity(Intent(this@MediaCollectionActivity, MediaDetailsActivity::class.java).putExtra("media", media)) },
                             onLongClick = {

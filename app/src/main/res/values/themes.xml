@@ -1,5 +1,13 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <attr name="saikouPanelColor" format="color" />
+    <attr name="episodeBadgeColor" format="color" />
+    <attr name="episodeBadgeContentColor" format="color" />
+    <attr name="saikouDialogColor" format="color" />
     <style name="Theme.Base" parent="Theme.Material3.DayNight">
+        <item name="saikouPanelColor">@color/nav_bg</item>
+        <item name="episodeBadgeColor">@android:color/black</item>
+        <item name="episodeBadgeContentColor">@android:color/white</item>
+        <item name="saikouDialogColor">@color/player_progress_surface</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:statusBarColor">@color/status</item>
 
@@ -48,6 +56,19 @@
         <item name="android:navigationBarColor">@color/nav_bg</item>
     </style>
 
+    <!-- Keep the player accent while giving the prompt its own raised surface. -->
+    <style name="PlayerProgressDialog" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowBackground">@drawable/player_progress_dialog_background</item>
+        <item name="android:textColorPrimary">?attr/colorOnSurface</item>
+        <item name="colorAccent">?attr/colorPrimary</item>
+        <item name="android:colorAccent">?attr/colorPrimary</item>
+    </style>
     <style name="DialogTheme" parent="ThemeOverlay.AppCompat.Dialog.Alert">
         <item name="colorAccent">?attr/colorPrimary</item>
         <item name="android:colorAccent">?attr/colorPrimary</item>
@@ -59,7 +80,18 @@
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowBackground">@drawable/shape_corner_16dp</item>
     </style>
+    <style name="MaterialSurfaces">
+        <item name="episodeBadgeColor">?attr/colorPrimary</item>
+        <item name="episodeBadgeContentColor">?attr/colorOnPrimary</item>
+        <item name="android:windowBackground">?attr/colorSurface</item>
+        <item name="android:colorBackground">?attr/colorSurface</item>
+        <item name="saikouPanelColor">?attr/colorSurfaceContainer</item>
+        <item name="saikouDialogColor">?attr/colorSurfaceContainerHighest</item>
+    </style>
     <style name="MaterialPaletteOverlay">
+        <item name="colorSurface">#FFFBFE</item>
+        <item name="colorOnSurface">#1C1B1F</item>
+        <item name="colorOnSurfaceVariant">#49454F</item>
         <item name="colorPrimary">#6750A4</item>
         <item name="colorOnPrimary">#FFFFFF</item>
         <item name="colorSecondary">#625B71</item>

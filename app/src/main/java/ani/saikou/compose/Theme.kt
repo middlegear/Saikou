@@ -191,13 +191,11 @@ fun SaikouTheme(
                 onPrimary = if (isDark) Color.Black else Color.White,
                 onPrimaryContainer = if (isDark) Color.Black else Color.White)
         }
-        if (!isDark) accented else {
-            val background = when {
-                palette.amoled -> Color.Black
-                material -> accented.background
-                else -> Color(0xFF121212)
-            }
-            accented.copy(background = background, surface = background)
+        when {
+            isDark && palette.amoled -> accented.copy(background = Color.Black, surface = Color.Black)
+            material -> accented.copy(background = accented.surface)
+            isDark -> accented.copy(background = Color(0xFF121212), surface = Color(0xFF121212))
+            else -> accented
         }
     }
     val view = LocalView.current

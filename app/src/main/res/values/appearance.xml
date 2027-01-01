@@ -1,4 +1,29 @@
 <resources>
+    <color name="accent_red">#B32632</color>
+    <style name="AccentRed">
+        <item name="colorPrimary">@color/accent_red</item>
+        <item name="colorPrimaryVariant">@color/accent_red</item>
+    </style>
+    <color name="accent_amber">#885500</color>
+    <style name="AccentAmber">
+        <item name="colorPrimary">@color/accent_amber</item>
+        <item name="colorPrimaryVariant">@color/accent_amber</item>
+    </style>
+    <color name="accent_green">#276B32</color>
+    <style name="AccentGreen">
+        <item name="colorPrimary">@color/accent_green</item>
+        <item name="colorPrimaryVariant">@color/accent_green</item>
+    </style>
+    <color name="accent_cyan">#00677C</color>
+    <style name="AccentCyan">
+        <item name="colorPrimary">@color/accent_cyan</item>
+        <item name="colorPrimaryVariant">@color/accent_cyan</item>
+    </style>
+    <color name="accent_indigo">#493CB2</color>
+    <style name="AccentIndigo">
+        <item name="colorPrimary">@color/accent_indigo</item>
+        <item name="colorPrimaryVariant">@color/accent_indigo</item>
+    </style>
     <color name="accent_blue">#2358B8</color>
     <style name="AccentBlue">
         <item name="colorPrimary">@color/accent_blue</item>

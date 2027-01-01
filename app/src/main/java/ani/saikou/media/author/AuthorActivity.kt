@@ -1,5 +1,6 @@
 package ani.saikou.media.author
 
+import ani.saikou.settings.appearance.panelBackground
 import ani.saikou.setLegacyBarColors
 
 import android.os.Bundle
@@ -38,7 +39,7 @@ class AuthorActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         initActivity(this)
-        this.window.setLegacyBarColors(ContextCompat.getColor(this, R.color.nav_bg))
+        this.window.setLegacyBarColors(panelBackground)
 
         val screenWidth = resources.displayMetrics.run { widthPixels / density }
 

@@ -55,7 +55,7 @@ class MangaReadAdapter(
             }
         }
         binding.animeSourceTitle.isSelected = true
-        binding.animeSource.bindSourceSelector(mangaReadSources, source) { i ->
+        binding.sourceSelector.animeSource.bindSourceSelector(mangaReadSources, source) { i ->
             binding.animeSourceSearch.visibility = View.VISIBLE
             fragment.onSourceChange(i).apply {
                 binding.animeSourceTitle.text = showUserText

@@ -6,12 +6,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.*
 import ani.saikou.R
-import ani.saikou.loadData
-import ani.saikou.parsers.BaseSources
 import ani.saikou.parsers.MangaSources
-import ani.saikou.saveData
 import ani.saikou.settings.*
-import ani.saikou.settings.components.ChoiceRow
+import ani.saikou.settings.components.DefaultSourceRow
 import ani.saikou.settings.components.Destination
 import ani.saikou.settings.components.LayoutRow
 import ani.saikou.settings.components.SettingsGroup
@@ -27,14 +24,8 @@ class MangaSettingsActivity : AppCompatActivity() {
         val key = "settings_def_manga_source"
         settingsPage(R.string.manga, R.drawable.ic_round_import_contacts_24) {
             var ui by remember { mutableStateOf(readUI()) }
-            val sources = MangaSources.list
-            var source by remember { mutableIntStateOf(loadData<Int>(key, this, false) ?: sources.firstOrNull()?.sourceId ?: BaseSources.NONE) }
             SettingsGroup(R.string.settings_defaults) {
-                ChoiceRow(R.string.default_source, listOf(getString(R.string.none)) + sources.map { it.name },
-                    sources.indexOfFirst { it.sourceId == source } + 1) {
-                    source = sources.getOrNull(it - 1)?.sourceId ?: BaseSources.NONE
-                    saveData(key, source, this)
-                }
+                DefaultSourceRow(key, MangaSources)
                 LayoutRow(R.string.settings_chapter_layout,
                     resources.getStringArray(R.array.settings_manga_layouts).toList(),
                     listOf(R.drawable.ic_round_view_list_24, R.drawable.ic_round_view_comfy_24),

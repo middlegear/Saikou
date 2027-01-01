@@ -32,7 +32,7 @@
         android:visibility="gone"
         android:scaleX="0"
         android:scaleY="0"
-        app:cardBackgroundColor="@color/nav_bg"
+        app:cardBackgroundColor="?attr/saikouPanelColor"
         app:cardCornerRadius="24dp"
         app:contentPadding="12dp">
 

@@ -18,7 +18,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:fitsSystemWindows="false"
-            app:contentScrim="@color/nav_bg"
+            app:contentScrim="?attr/saikouPanelColor"
             app:layout_scrollFlags="scroll|exitUntilCollapsed|snap">
 
             <com.flaviofaria.kenburnsview.KenBurnsView
@@ -154,7 +154,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:layout_gravity="center_vertical"
-                    android:background="@color/nav_bg"
+                    android:background="?attr/saikouPanelColor"
                     android:ellipsize="marquee"
                     android:focusable="true"
                     android:focusableInTouchMode="true"
@@ -242,7 +242,7 @@
         android:layout_height="wrap_content"
         android:padding="0dp"
         android:layout_gravity="bottom"
-        android:background="@color/nav_bg"
+        android:background="?attr/saikouPanelColor"
         android:translationZ="1dp"
         app:itemActiveIndicatorStyle="@style/BottomNavBar"
         app:itemIconTint="@color/tab_layout_icon"
@@ -259,7 +259,7 @@
         android:layout_gravity="start"
         android:layout_margin="16dp"
         android:translationZ="7dp"
-        app:cardBackgroundColor="@color/nav_bg"
+        app:cardBackgroundColor="?attr/saikouPanelColor"
         app:cardCornerRadius="16dp">
 
         <androidx.constraintlayout.utils.widget.ImageFilterView
@@ -278,7 +278,7 @@
         android:layout_gravity="end"
         android:layout_margin="16dp"
         android:translationZ="7dp"
-        app:cardBackgroundColor="@color/nav_bg"
+        app:cardBackgroundColor="?attr/saikouPanelColor"
         app:cardCornerRadius="16dp">
 
         <androidx.constraintlayout.utils.widget.ImageFilterView

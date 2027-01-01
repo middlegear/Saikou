@@ -83,7 +83,7 @@ class AnimeWatchAdapter(
         }
 
         binding.animeSourceTitle.isSelected = true
-        binding.animeSource.bindSourceSelector(watchSources, source) { i ->
+        binding.sourceSelector.animeSource.bindSourceSelector(watchSources, source) { i ->
             binding.animeSourceSearch.visibility = View.VISIBLE
             fragment.onSourceChange(i).apply {
                 binding.animeSourceTitle.text = showUserText

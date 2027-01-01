@@ -36,6 +36,7 @@ import androidx.viewpager2.adapter.FragmentStateAdapter
 import ani.saikou.CustomBottomNavBar
 import ani.saikou.GesturesListener
 import ani.saikou.R
+import ani.saikou.settings.appearance.panelBackground
 import ani.saikou.Refresh
 import ani.saikou.ZoomOutPageTransformer
 import ani.saikou.connections.anilist.Anilist
@@ -410,7 +411,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         if (collapse) binding.mediaBanner.pause()
         else if (uiSettings.bannerAnimations) binding.mediaBanner.resume()
         if (!uiSettings.immersiveMode) {
-            window.setLegacyBarColors(ContextCompat.getColor(this, if (collapse) R.color.nav_bg else R.color.nav_bg_inv))
+            window.setLegacyBarColors(if (collapse) panelBackground else ContextCompat.getColor(this, R.color.nav_bg_inv))
         }
     }
 
