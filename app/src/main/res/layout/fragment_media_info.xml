@@ -4,10 +4,10 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    app:cardBackgroundColor="@color/bg"
+    app:cardBackgroundColor="?android:attr/colorBackground"
     app:cardCornerRadius="0dp"
     app:cardElevation="0dp"
-    tools:context=".media.MediaInfoFragment"
+    tools:context=".media.details.MediaInfoFragment"
     tools:ignore="SpeakableTextPresentCheck">
 
     <androidx.core.widget.NestedScrollView
@@ -24,6 +24,7 @@
             <ProgressBar
                 android:id="@+id/mediaInfoProgressBar"
                 style="?android:attr/progressBarStyle"
+                android:indeterminateTint="?attr/colorPrimary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="32dp"

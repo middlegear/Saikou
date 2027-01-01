@@ -7,6 +7,6 @@
     android:ellipsize="marquee"
     android:marqueeRepeatLimit="marquee_forever"
     android:padding="16dp"
-    android:textColor="?android:attr/textColorSecondary"
+    android:textColor="?attr/colorOnSurface"
     tools:text="Item"
     android:singleLine="true" />

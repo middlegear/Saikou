@@ -509,6 +509,7 @@
             app:cornerRadius="0dp"
             app:drawableTint="?attr/colorPrimary"
             app:showText="false"
+            app:trackTint="@color/switch_track"
             app:thumbTint="@color/button_switch_track"
             tools:ignore="VisualLintButtonSize" />
 
@@ -528,6 +529,7 @@
             app:cornerRadius="0dp"
             app:drawableTint="?attr/colorPrimary"
             app:showText="false"
+            app:trackTint="@color/switch_track"
             app:thumbTint="@color/button_switch_track"
             tools:ignore="VisualLintButtonSize" />
 
@@ -548,6 +550,7 @@
             app:cornerRadius="0dp"
             app:drawableTint="?attr/colorPrimary"
             app:showText="false"
+            app:trackTint="@color/switch_track"
             app:thumbTint="@color/button_switch_track"
             tools:ignore="VisualLintButtonSize" />
     </LinearLayout>

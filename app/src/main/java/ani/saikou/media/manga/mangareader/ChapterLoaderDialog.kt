@@ -12,13 +12,13 @@ import ani.saikou.BottomSheetDialogFragment
 import ani.saikou.R
 import ani.saikou.currActivity
 import ani.saikou.databinding.BottomSheetSelectorBinding
+import ani.saikou.media.details.MediaDetailsViewModel
 import ani.saikou.media.manga.MangaChapter
-import ani.saikou.media.MediaDetailsViewModel
 import ani.saikou.others.getSerialized
 import ani.saikou.tryWith
+import java.io.Serializable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.io.Serializable
 
 class ChapterLoaderDialog : BottomSheetDialogFragment() {
     private var _binding: BottomSheetSelectorBinding? = null

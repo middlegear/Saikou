@@ -10,6 +10,7 @@
     <ProgressBar
         android:id="@+id/mainProgressBar"
         style="?android:attr/progressBarStyle"
+        android:indeterminateTint="?attr/colorPrimary"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center" />
@@ -28,10 +29,10 @@
         <nl.joery.animatedbottombar.AnimatedBottomBar
             android:id="@+id/navbar"
             android:layout_width="240dp"
-            android:layout_height="56dp"
+            android:layout_height="@dimen/main_nav_height"
             android:layout_gravity="center_horizontal"
             android:layout_marginTop="16dp"
-            android:layout_marginBottom="32dp"
+            android:layout_marginBottom="@dimen/main_nav_bottom_margin"
             android:background="@drawable/bottom_nav"
             android:elevation="4dp"
             android:padding="8dp"

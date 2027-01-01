@@ -1,0 +1,36 @@
+<resources>
+    <color name="accent_blue">#2358B8</color>
+    <style name="AccentBlue">
+        <item name="colorPrimary">@color/accent_blue</item>
+        <item name="colorPrimaryVariant">@color/accent_blue</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+    </style>
+    <color name="accent_teal">#007466</color>
+    <style name="AccentTeal">
+        <item name="colorPrimary">@color/accent_teal</item>
+        <item name="colorPrimaryVariant">@color/accent_teal</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+    </style>
+    <color name="accent_purple">#7540AF</color>
+    <style name="AccentPurple">
+        <item name="colorPrimary">@color/accent_purple</item>
+        <item name="colorPrimaryVariant">@color/accent_purple</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+    </style>
+    <color name="accent_orange">#A04600</color>
+    <style name="AccentOrange">
+        <item name="colorPrimary">@color/accent_orange</item>
+        <item name="colorPrimaryVariant">@color/accent_orange</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+    </style>
+    <style name="DarkBackground">
+        <item name="android:colorBackground">#121212</item>
+        <item name="android:windowBackground">#121212</item>
+        <item name="colorSurface">#121212</item>
+    </style>
+    <style name="AmoledBackground">
+        <item name="android:colorBackground">#000000</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="colorSurface">#000000</item>
+    </style>
+</resources>

@@ -37,7 +37,8 @@ internal data class StreamPreference(
                     sameQuality && (quality != null || format != VideoType.CONTAINER) -> 5
                     else -> continue
                 }
-                val distance = if (quality != null && video.quality != null) abs(quality - video.quality) else Int.MAX_VALUE
+                val candidateQuality = video.quality
+                val distance = if (quality != null && candidateQuality != null) abs(quality - candidateQuality) else Int.MAX_VALUE
                 if (rank < bestRank || rank == bestRank && (distance < bestDistance ||
                         distance == bestDistance && sameServer && !bestOnServer)) {
                     best = Match(name, index, rank)

@@ -2,6 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
+    android:background="?android:attr/colorBackground"
     android:layout_width="match_parent"
     android:orientation="horizontal"
     android:layout_height="match_parent">
@@ -29,8 +30,8 @@
             android:id="@+id/mediaAppBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@color/bg"
-            android:translationZ="5dp">
+            android:background="?android:attr/colorBackground"
+            android:outlineProvider="none">
 
             <com.google.android.material.appbar.CollapsingToolbarLayout
                 android:id="@+id/mediaCollapsing"
@@ -62,7 +63,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:clickable="false"
-                    android:src="@drawable/linear_gradient_bg"
+                    android:src="@drawable/media_banner_fade"
                     tools:ignore="ContentDescription" />
 
                 <ImageView
@@ -178,7 +179,7 @@
                         android:fontFamily="@font/poppins_bold"
                         android:gravity="center_vertical"
                         android:marqueeRepeatLimit="marquee_forever"
-                        android:paddingStart="32dp"
+                        android:paddingStart="64dp"
                         android:paddingEnd="64dp"
                         android:scrollHorizontally="true"
                         android:singleLine="true"
@@ -218,7 +219,7 @@
                             android:padding="8dp"
                             android:tintMode="src_atop"
                             app:srcCompat="@drawable/ic_round_favorite_border_24"
-                            app:tint="@color/nav_tab"
+                            app:tint="@color/bg_opp"
                             tools:ignore="ContentDescription,ImageContrastCheck" />
 
                         <ImageView
@@ -228,7 +229,7 @@
                             android:layout_marginStart="-8dp"
                             android:padding="8dp"
                             app:srcCompat="@drawable/ic_round_share_24"
-                            app:tint="@color/nav_tab"
+                            app:tint="@color/bg_opp"
                             app:tintMode="src_atop"
                             tools:ignore="ContentDescription,ImageContrastCheck" />
 
@@ -272,6 +273,25 @@
                 app:shapeAppearanceOverlay="@style/roundedImageView"
                 tools:ignore="ContentDescription,ImageContrastCheck"
                 tools:srcCompat="@tools:sample/backgrounds/scenic[2]" />
+        </androidx.cardview.widget.CardView>
+
+        <androidx.cardview.widget.CardView
+            android:id="@+id/mediaHome"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_gravity="start"
+            android:layout_margin="16dp"
+            android:translationZ="7dp"
+            app:cardBackgroundColor="@color/nav_bg"
+            app:cardCornerRadius="16dp">
+
+            <androidx.constraintlayout.utils.widget.ImageFilterView
+                android:id="@+id/mediaHomeImage"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_round_home_24"
+                android:contentDescription="@string/home" />
         </androidx.cardview.widget.CardView>
 
         <androidx.cardview.widget.CardView

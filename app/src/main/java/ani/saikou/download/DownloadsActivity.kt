@@ -3,42 +3,42 @@ package ani.saikou.download
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
-import ani.saikou.download.ui.DownloadMotion
-import ani.saikou.download.ui.LocalDownloadMotion
-import ani.saikou.initActivity
-import ani.saikou.loadData
-import ani.saikou.settings.UserInterfaceSettings
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import kotlinx.coroutines.flow.distinctUntilChangedBy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import ani.saikou.compose.SaikouTheme
-import ani.saikou.media.Media
-import ani.saikou.media.MediaDetailsActivity
-import ani.saikou.media.manga.Manga
-import ani.saikou.isOnline
-import ani.saikou.toast
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import ani.saikou.R
+import ani.saikou.compose.SaikouTheme
+import ani.saikou.download.ui.DownloadMotion
+import ani.saikou.download.ui.LocalDownloadMotion
+import ani.saikou.initActivity
+import ani.saikou.isOnline
+import ani.saikou.loadData
+import ani.saikou.media.Media
 import ani.saikou.media.anime.Anime
 import ani.saikou.media.anime.Episode
 import ani.saikou.media.anime.mpv.MediaBridge
 import ani.saikou.media.anime.mpv.PlayerActivity
+import ani.saikou.media.details.MediaDetailsActivity
+import ani.saikou.media.manga.Manga
 import ani.saikou.parsers.*
-import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.launch
+import ani.saikou.settings.UserInterfaceSettings
+import ani.saikou.toast
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class DownloadsActivity : AppCompatActivity() {
@@ -63,7 +63,7 @@ class DownloadsActivity : AppCompatActivity() {
         setContent {
             SaikouTheme(forceDarkTheme = darkMode) {
                 CompositionLocalProvider(LocalDownloadMotion provides motion) {
-                    Surface(Modifier.fillMaxSize(), color = ani.saikou.settings.settingsBackground, contentColor = MaterialTheme.colorScheme.onBackground) {
+                    Surface(Modifier.fillMaxSize(), color = ani.saikou.settings.components.settingsBackground, contentColor = MaterialTheme.colorScheme.onBackground) {
                         val entrance = remember {
                             MutableTransitionState(savedInstanceState != null || motion.normal == 0).apply {
                                 targetState = true

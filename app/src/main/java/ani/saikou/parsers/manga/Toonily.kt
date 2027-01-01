@@ -37,7 +37,7 @@ class Toonily : MangaParser() {
         val response = client.post(url, requestBody = requestBody, headers = headers)
 
         val status = response.code
-        val body = response.body?.string().orEmpty()
+        val body = response.body.string()
 
         if (status != 200 || body.isBlank()) return emptyList()
 

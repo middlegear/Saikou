@@ -1,0 +1,3 @@
+<resources>
+    <item name="media_banner_fade" type="drawable">@drawable/linear_gradient_bg</item>
+</resources>

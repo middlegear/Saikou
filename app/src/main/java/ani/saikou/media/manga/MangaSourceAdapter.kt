@@ -1,8 +1,8 @@
 package ani.saikou.media.manga
 
-import ani.saikou.media.MediaDetailsViewModel
-import ani.saikou.media.SourceAdapter
-import ani.saikou.media.SourceSearchDialogFragment
+import ani.saikou.media.details.MediaDetailsViewModel
+import ani.saikou.media.sources.SourceAdapter
+import ani.saikou.media.sources.SourceSearchDialogFragment
 import ani.saikou.parsers.ShowResponse
 import kotlinx.coroutines.CoroutineScope
 

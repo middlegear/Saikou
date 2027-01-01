@@ -2,35 +2,28 @@ package ani.saikou.media.manga
 
 import android.annotation.SuppressLint
 import android.os.Bundle
-import android.os.Parcelable
-import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
 import androidx.core.math.MathUtils.clamp
-import androidx.core.view.updatePadding
-import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.GridLayoutManager
 import ani.saikou.*
-import ani.saikou.databinding.FragmentAnimeWatchBinding
-import ani.saikou.media.manga.mangareader.ChapterLoaderDialog
 import ani.saikou.media.Media
-import ani.saikou.media.MediaDetailsViewModel
+import ani.saikou.media.details.MediaDetailsViewModel
+import ani.saikou.media.details.SourcePageFragment
+import ani.saikou.media.manga.mangareader.ChapterLoaderDialog
 import ani.saikou.parsers.HMangaSources
 import ani.saikou.parsers.MangaParser
 import ani.saikou.parsers.MangaSources
 import ani.saikou.settings.UserInterfaceSettings
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
-open class MangaReadFragment : Fragment() {
-    private var _binding: FragmentAnimeWatchBinding? = null
-    private val binding get() = _binding!!
+open class MangaReadFragment : SourcePageFragment() {
     private val model: MediaDetailsViewModel by activityViewModels()
 
     private lateinit var media: Media
@@ -44,28 +37,14 @@ open class MangaReadFragment : Fragment() {
     private lateinit var chapterAdapter: MangaChapterAdapter
 
     var screenWidth = 0f
-    private var progress = View.VISIBLE
 
     var continueEp: Boolean = false
-    var loaded = false
 
     val uiSettings = loadData("ui_settings", toast = false)
         ?: UserInterfaceSettings().apply { saveData("ui_settings", this) }
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View? {
-        _binding = FragmentAnimeWatchBinding.inflate(inflater, container, false)
-        return _binding?.root
-    }
-
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        binding.animeSourceRecycler.updatePadding(
-            bottom = binding.animeSourceRecycler.paddingBottom + navBarHeight
-        )
         screenWidth = resources.displayMetrics.widthPixels.dp
 
         var maxGridSize = (screenWidth / 100f).roundToInt()
@@ -87,18 +66,17 @@ open class MangaReadFragment : Fragment() {
             }
         }
 
-        binding.animeSourceRecycler.layoutManager = gridLayoutManager
+        sourceList.layoutManager = gridLayoutManager
 
         model.scrolledToTop.observe(viewLifecycleOwner) {
-            if (it) binding.animeSourceRecycler.scrollToPosition(0)
+            if (it) sourceList.scrollToPosition(0)
         }
 
         continueEp = model.continueMedia ?: false
         model.getMedia().observe(viewLifecycleOwner) {
             if (it != null) {
                 media = it
-                progress = View.GONE
-                binding.mediaInfoProgressBar.visibility = progress
+                loading = false
 
                 if (media.format == "MANGA" || media.format == "ONE SHOT") {
                     media.selected = model.loadSelected(media)
@@ -117,7 +95,7 @@ open class MangaReadFragment : Fragment() {
                             this
                         )
 
-                        binding.animeSourceRecycler.adapter =
+                        sourceList.adapter =
                             ConcatAdapter(headerAdapter, chapterAdapter)
 
                         lifecycleScope.launch(Dispatchers.IO) {
@@ -128,8 +106,7 @@ open class MangaReadFragment : Fragment() {
                         reload()
                     }
                 } else {
-                    binding.animeNotSupported.visibility = View.VISIBLE
-                    binding.animeNotSupported.text =
+                    unavailable =
                         getString(R.string.not_supported, media.format ?: "")
                 }
             }
@@ -252,16 +229,4 @@ open class MangaReadFragment : Fragment() {
         super.onDestroy()
     }
 
-    private var state: Parcelable? = null
-
-    override fun onResume() {
-        super.onResume()
-        binding.mediaInfoProgressBar.visibility = progress
-        binding.animeSourceRecycler.layoutManager?.onRestoreInstanceState(state)
-    }
-
-    override fun onPause() {
-        super.onPause()
-        state = binding.animeSourceRecycler.layoutManager?.onSaveInstanceState()
-    }
 }

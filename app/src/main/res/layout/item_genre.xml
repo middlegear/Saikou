@@ -6,6 +6,7 @@
     android:layout_width="wrap_content"
     android:layout_height="46dp"
     android:layout_margin="8dp"
+    app:cardBackgroundColor="?attr/colorPrimary"
     app:cardCornerRadius="16dp">
 
     <ImageView
@@ -19,7 +20,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:alpha="0.6"
-        android:background="@color/bg_black" />
+        android:background="@android:color/black" />
 
     <TextView
         android:id="@+id/genreTitle"
@@ -31,7 +32,7 @@
         android:padding="12dp"
         android:textAlignment="center"
         android:textAllCaps="true"
-        android:textColor="@color/bg_white"
+        android:textColor="@android:color/white"
         android:textSize="14sp"
         tools:text="@string/genres" />
 </com.google.android.material.card.MaterialCardView>

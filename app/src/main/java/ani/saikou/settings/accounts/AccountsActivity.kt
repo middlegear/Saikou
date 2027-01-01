@@ -1,5 +1,7 @@
 package ani.saikou.settings.accounts
 
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+
 import android.os.Bundle
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
@@ -7,14 +9,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.colorResource
+import ani.saikou.settings.components.settingsAccent
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -26,6 +27,14 @@ import ani.saikou.connections.anilist.room.debrid.DebridRepository
 import ani.saikou.connections.discord.Discord
 import ani.saikou.connections.mal.MAL
 import ani.saikou.settings.*
+import ani.saikou.settings.components.ChoiceDialog
+import ani.saikou.settings.components.Destination
+import ani.saikou.settings.components.SettingsDialog
+import ani.saikou.settings.components.SettingsGroup
+import ani.saikou.settings.components.SettingsLabel
+import ani.saikou.settings.components.SettingsToggle
+import ani.saikou.settings.components.settingsPage
+import ani.saikou.settings.components.settingsRow
 import ani.saikou.startMainActivity
 import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
 import com.bumptech.glide.integration.compose.GlideImage
@@ -122,7 +131,7 @@ class AccountsActivity : AppCompatActivity() {
                 }
             }
             Spacer(Modifier.height(16.dp))
-            Destination(Icons.Rounded.HelpOutline, R.string.account_help) { help = true }
+            Destination(Icons.AutoMirrored.Rounded.HelpOutline, R.string.account_help) { help = true }
             if (help) {
                 SettingsDialog(R.string.account_help, { help = false }) {
                     Text(getString(R.string.settings_account_info))
@@ -155,14 +164,14 @@ class AccountsActivity : AppCompatActivity() {
         Row(Modifier.settingsRow().then(target).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
             if (avatar.isNullOrBlank()) {
-                Icon(painterResource(logo), null, Modifier.size(34.dp), tint = colorResource(R.color.settings_accent))
+                Icon(painterResource(logo), null, Modifier.size(34.dp), tint = settingsAccent)
             } else {
                 GlideImage(model = avatar, contentDescription = null,
                     modifier = Modifier.size(36.dp).clip(CircleShape), contentScale = ContentScale.Crop)
             }
             SettingsLabel(label, detail, Modifier.weight(1f).padding(horizontal = 12.dp))
             if (action != null) {
-                val accent = colorResource(R.color.settings_accent)
+                val accent = settingsAccent
                 FilledTonalButton(onClick = click, contentPadding = PaddingValues(horizontal = 14.dp),
                     colors = ButtonDefaults.filledTonalButtonColors(containerColor = accent.copy(alpha = .12f),
                         contentColor = accent)) { Text(getString(action)) }

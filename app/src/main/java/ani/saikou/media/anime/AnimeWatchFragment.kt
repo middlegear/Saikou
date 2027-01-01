@@ -2,43 +2,37 @@ package ani.saikou.media.anime
 
 import android.annotation.SuppressLint
 import android.content.Intent
-import ani.saikou.download.Downloads
-import ani.saikou.download.downloadedCopy
-import ani.saikou.media.anime.mpv.MediaBridge
-import ani.saikou.media.anime.mpv.PlayerActivity
-import kotlinx.coroutines.withContext
 import android.os.Bundle
-import android.os.Parcelable
-import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
 import androidx.core.math.MathUtils
-import androidx.core.view.updatePadding
-import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.GridLayoutManager
 import ani.saikou.*
-import ani.saikou.databinding.FragmentAnimeWatchBinding
+import ani.saikou.download.Downloads
+import ani.saikou.download.downloadedCopy
 import ani.saikou.media.Media
-import ani.saikou.media.MediaDetailsViewModel
+import ani.saikou.media.anime.mpv.MediaBridge
+import ani.saikou.media.anime.mpv.PlayerActivity
+import ani.saikou.media.details.MediaDetailsViewModel
+import ani.saikou.media.details.SourcePageFragment
 import ani.saikou.others.TheMovieDatabase
 import ani.saikou.parsers.AnimeParser
 import ani.saikou.parsers.AnimeSources
 import ani.saikou.parsers.HAnimeSources
-import ani.saikou.settings.player.PlayerSettings
 import ani.saikou.settings.UserInterfaceSettings
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
+import ani.saikou.settings.player.PlayerSettings
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-class AnimeWatchFragment : Fragment() {
-    private var _binding: FragmentAnimeWatchBinding? = null
-    private val binding get() = _binding!!
+class AnimeWatchFragment : SourcePageFragment() {
     private val model: MediaDetailsViewModel by activityViewModels()
 
     private lateinit var media: Media
@@ -52,10 +46,8 @@ class AnimeWatchFragment : Fragment() {
     private lateinit var episodeAdapter: EpisodeAdapter
 
     var screenWidth = 0f
-    private var progress = View.VISIBLE
 
     var continueEp: Boolean = false
-    var loaded = false
 
     lateinit var playerSettings: PlayerSettings
     lateinit var uiSettings: UserInterfaceSettings
@@ -66,21 +58,14 @@ class AnimeWatchFragment : Fragment() {
     private var isReloading = false
     private var metadataRefreshJob: Job? = null
     private var episodeFetchJob: Job? = null
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = FragmentAnimeWatchBinding.inflate(inflater, container, false)
-        return binding.root
-    }
+    var fetchingEpisodes = false
+        private set(value) {
+            field = value
+            if (::headerAdapter.isInitialized) headerAdapter.showLoading(value)
+        }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        binding.animeSourceRecycler.updatePadding(
-            bottom = binding.animeSourceRecycler.paddingBottom + navBarHeight
-        )
         screenWidth = resources.displayMetrics.widthPixels.dp
 
         var maxGridSize = (screenWidth / 100f).roundToInt()
@@ -108,10 +93,10 @@ class AnimeWatchFragment : Fragment() {
             }
         }
 
-        binding.animeSourceRecycler.layoutManager = gridLayoutManager
+        sourceList.layoutManager = gridLayoutManager
 
         model.scrolledToTop.observe(viewLifecycleOwner) {
-            if (it) binding.animeSourceRecycler.scrollToPosition(0)
+            if (it) sourceList.scrollToPosition(0)
         }
 
         continueEp = model.continueMedia ?: false
@@ -123,8 +108,7 @@ class AnimeWatchFragment : Fragment() {
                 style = media.selected!!.recyclerStyle
                 reverse = media.selected!!.recyclerReversed
 
-                progress = View.GONE
-                binding.mediaInfoProgressBar.visibility = progress
+                loading = false
 
                 if (!loaded) {
                     model.watchSources = if (media.isAdult) HAnimeSources else AnimeSources
@@ -136,7 +120,7 @@ class AnimeWatchFragment : Fragment() {
                         this
                     )
 
-                    binding.animeSourceRecycler.adapter =
+                    sourceList.adapter =
                         ConcatAdapter(headerAdapter, episodeAdapter)
 
                     loadEpisodes(media.selected!!.source)
@@ -318,16 +302,23 @@ class AnimeWatchFragment : Fragment() {
         model.saveSelected(media.id, selected, requireActivity())
         media.selected = selected
 
-        episodeFetchJob?.cancel()
-        episodeFetchJob = viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-            model.forceLoadEpisode(media, selected.source)
-        }
+        fetchEpisodes(selected.source, force = true)
     }
 
-    fun loadEpisodes(i: Int) {
+    fun loadEpisodes(i: Int) = fetchEpisodes(i, force = false)
+
+    private fun fetchEpisodes(source: Int, force: Boolean) {
         episodeFetchJob?.cancel()
-        episodeFetchJob = viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-            model.loadEpisodes(media, i)
+        fetchingEpisodes = model.watchSources?.hasSource(source) == true
+        episodeFetchJob = viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    if (force) model.forceLoadEpisode(media, source)
+                    else model.loadEpisodes(media, source)
+                }
+            } finally {
+                if (isActive) fetchingEpisodes = false
+            }
         }
     }
 
@@ -372,23 +363,9 @@ class AnimeWatchFragment : Fragment() {
         }
     }
 
-    var state: Parcelable? = null
-
-    override fun onResume() {
-        super.onResume()
-        binding.mediaInfoProgressBar.visibility = progress
-        binding.animeSourceRecycler.layoutManager?.onRestoreInstanceState(state)
-    }
-
-    override fun onPause() {
-        super.onPause()
-        state = binding.animeSourceRecycler.layoutManager?.onSaveInstanceState()
-    }
-
     override fun onDestroyView() {
         episodeFetchJob?.cancel()
         episodeFetchJob = null
-        _binding = null
         super.onDestroyView()
     }
 

@@ -30,7 +30,6 @@
     <application
         android:name=".App"
         android:allowBackup="true"
-        android:extractNativeLibs="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:largeHeap="true"
@@ -42,6 +41,7 @@
         tools:ignore="AllowBackup">
 
         <activity android:name=".download.DownloadsActivity" android:exported="false" />
+
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
@@ -69,23 +69,24 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".settings.FAQActivity" />
-        <activity android:name=".settings.ReaderSettingsActivity" />
-        <activity android:name=".settings.UserInterfaceSettingsActivity" />
+        <activity android:name=".settings.faq.FAQActivity" />
+        <activity android:name=".settings.reader.ReaderSettingsActivity" />
+        <activity android:name=".settings.appearance.ThemeSettingsActivity" android:exported="false" />
+        <activity android:name=".settings.appearance.UserInterfaceSettingsActivity" />
         <activity android:name=".settings.player.PlayerSettingsActivity" />
         <activity
-            android:name=".settings.SettingActivity"
+            android:name=".settings.main.SettingActivity"
             android:parentActivityName=".MainActivity" />
         <activity
             android:name=".others.imagesearch.ImageSearchActivity"
             android:parentActivityName=".MainActivity" />
         <activity
-            android:name=".media.SearchActivity"
+            android:name=".media.search.SearchActivity"
             android:parentActivityName=".MainActivity" />
-        <activity android:name=".media.StudioActivity" />
-        <activity android:name=".media.AuthorActivity" />
+        <activity android:name=".media.studio.StudioActivity" />
+        <activity android:name=".media.author.AuthorActivity" />
         <activity
-            android:name=".media.CalendarActivity"
+            android:name="ani.saikou.media.calendar.CalendarActivity"
             android:parentActivityName=".MainActivity" />
         <activity android:name="ani.saikou.media.user.ListActivity" />
         <activity
@@ -94,13 +95,13 @@
             android:exported="true"
             android:label="@string/manga"
             android:launchMode="singleTask" />
-        <activity android:name=".media.GenreActivity" />
+        <activity android:name="ani.saikou.media.genres.GenreActivity" />
         <activity
-            android:name=".media.MediaDetailsActivity"
+            android:name="ani.saikou.media.details.MediaDetailsActivity"
             android:parentActivityName=".MainActivity"
             android:theme="@style/Theme.Saikou.NeverCutout" />
-        <activity android:name=".media.CharacterDetailsActivity" />
-        <activity android:name=".home.NoInternet" />
+        <activity android:name=".media.character.CharacterDetailsActivity" />
+        <activity android:name=".home.offline.NoInternet" />
 
         <activity android:name="ani.saikou.torrserver.TorrServerActivity" />
 

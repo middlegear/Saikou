@@ -45,7 +45,7 @@ fun BottomPlayerControls(
     val feedbackColor = MaterialTheme.colorScheme.primary
 
     val chapters by viewModel.chapters.collectAsState(initial = emptyList())
-    val hasChapters = (chapters?.size ?: 0) > 1
+    val hasChapters = chapters.size > 1
 
     val isSegmentAvailable = !hasChapters && skipSegmentDuration != null
 

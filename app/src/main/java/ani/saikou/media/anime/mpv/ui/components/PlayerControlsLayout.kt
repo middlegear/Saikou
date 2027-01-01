@@ -608,7 +608,7 @@ fun PlayerControlsLayout(
             ) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(88.dp),
-                    color = MaterialTheme.colorScheme.secondary,
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
                     strokeWidth = 4.dp
                 )
             }

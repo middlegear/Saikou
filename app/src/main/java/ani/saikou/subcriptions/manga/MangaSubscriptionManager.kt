@@ -100,7 +100,7 @@ object MangaSubscriptionManager {
         }
 
     private fun isFinishedAndMatched(media: Media, extensionChapterCountOrMax: Float): Boolean {
-        val statusName = media.status?.toString()
+        val statusName = media.status
         if (!statusName.equals("FINISHED", ignoreCase = true)) return false
         val anilistTotal = media.manga?.totalChapters ?: return false
         if (anilistTotal <= 0) return false

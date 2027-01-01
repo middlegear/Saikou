@@ -3,7 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/genreContainer"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
+    android:layout_height="match_parent"
+    android:background="?android:attr/colorBackground"
     android:fadingEdge="vertical"
     android:orientation="vertical"
     android:requiresFadingEdge="vertical"
@@ -17,12 +18,14 @@
         android:layout_marginEnd="32dp"
         android:fontFamily="@font/poppins_bold"
         android:text="@string/genres"
+        android:textColor="?attr/colorOnBackground"
         android:textSize="16sp" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/mediaInfoGenresRecyclerView"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:fadingEdge="vertical"
         android:paddingStart="16dp"
         android:paddingEnd="16dp"
@@ -33,9 +36,18 @@
         tools:orientation="vertical"
         tools:spanCount="2" />
 
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/genreRetry"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:text="@string/collection_retry"
+        android:visibility="gone" />
+
     <ProgressBar
         android:id="@+id/mediaInfoGenresProgressBar"
         style="?android:attr/progressBarStyle"
+        android:indeterminateTint="?attr/colorPrimary"
         android:layout_width="match_parent"
         android:layout_height="48dp"
         android:layout_margin="32dp" />

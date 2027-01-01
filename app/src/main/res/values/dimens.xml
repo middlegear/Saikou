@@ -1,0 +1,4 @@
+<resources>
+    <dimen name="main_nav_height">56dp</dimen>
+    <dimen name="main_nav_bottom_margin">32dp</dimen>
+</resources>

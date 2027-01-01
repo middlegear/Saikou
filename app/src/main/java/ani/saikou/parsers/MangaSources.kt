@@ -22,5 +22,5 @@ object HMangaSources : MangaReadSources() {
         "Manhwa18" to ::Manhwa18,
 
         )
-    override val list = listOf(aList, MangaSources.list).flatten()
+    override val list = (aList + MangaSources.list).mapIndexed { index, parser -> parser.copy(sourceId = index) }
 }

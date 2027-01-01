@@ -1,30 +1,36 @@
 package ani.saikou.settings.about
 
-import android.os.Bundle
-import androidx.compose.ui.res.painterResource
-import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.runtime.*
-import ani.saikou.R
-import ani.saikou.settings.*
+import androidx.compose.material.icons.automirrored.rounded.Send
+
 import android.os.Build.BRAND
 import android.os.Build.DEVICE
 import android.os.Build.SUPPORTED_ABIS
 import android.os.Build.VERSION.CODENAME
 import android.os.Build.VERSION.RELEASE
 import android.os.Build.VERSION.SDK_INT
+import android.os.Bundle
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import ani.saikou.BuildConfig
+import ani.saikou.R
 import ani.saikou.copyToClipboard
 import ani.saikou.openLinkInBrowser
+import ani.saikou.settings.*
+import ani.saikou.settings.components.Destination
+import ani.saikou.settings.components.SettingsDialog
+import ani.saikou.settings.components.SettingsGroup
+import ani.saikou.settings.components.settingsPage
 import ani.saikou.toast
 
 class AboutSettingsActivity : AppCompatActivity() {
@@ -43,7 +49,7 @@ class AboutSettingsActivity : AppCompatActivity() {
                 }
                 Destination(painterResource(R.drawable.ic_discord), R.string.settings_discord_label) { openLinkInBrowser(getString(R.string.discord)) }
                 Destination(painterResource(R.drawable.ic_github), R.string.settings_github) { openLinkInBrowser(getString(R.string.github)) }
-                Destination(Icons.Rounded.Send, R.string.settings_telegram) { openLinkInBrowser(getString(R.string.telegram)) }
+                Destination(Icons.AutoMirrored.Rounded.Send, R.string.settings_telegram) { openLinkInBrowser(getString(R.string.telegram)) }
             }
             Text(getString(R.string.version_current, BuildConfig.VERSION_NAME),
                 Modifier.fillMaxWidth().combinedClickable(onClick = { copyInfo() }, onLongClick = { copyInfo() })

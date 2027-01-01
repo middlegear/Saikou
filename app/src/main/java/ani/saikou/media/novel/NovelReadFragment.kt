@@ -3,30 +3,22 @@ package ani.saikou.media.novel
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.Parcelable
-import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
-import androidx.core.view.updatePadding
-import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
-import ani.saikou.databinding.FragmentAnimeWatchBinding
 import ani.saikou.loadData
 import ani.saikou.media.Media
-import ani.saikou.media.MediaDetailsViewModel
-import ani.saikou.navBarHeight
+import ani.saikou.media.details.MediaDetailsViewModel
+import ani.saikou.media.details.SourcePageFragment
 import ani.saikou.saveData
 import ani.saikou.settings.UserInterfaceSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-class NovelReadFragment : Fragment() {
+class NovelReadFragment : SourcePageFragment() {
 
-    private var _binding: FragmentAnimeWatchBinding? = null
-    private val binding get() = _binding!!
     private val model: MediaDetailsViewModel by activityViewModels()
 
     private lateinit var media: Media
@@ -35,21 +27,17 @@ class NovelReadFragment : Fragment() {
 
     private lateinit var headerAdapter: NovelReadAdapter
     private lateinit var novelResponseAdapter: NovelResponseAdapter
-    private var progress = View.VISIBLE
 
     private var continueEp: Boolean = false
-    var loaded = false
 
     val uiSettings = loadData("ui_settings", toast = false) ?: UserInterfaceSettings().apply { saveData("ui_settings", this) }
 
-
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        binding.animeSourceRecycler.updatePadding(bottom = binding.animeSourceRecycler.paddingBottom + navBarHeight)
 
-        binding.animeSourceRecycler.layoutManager = LinearLayoutManager(requireContext())
+        sourceList.layoutManager = LinearLayoutManager(requireContext())
         model.scrolledToTop.observe(viewLifecycleOwner) {
-            if (it) binding.animeSourceRecycler.scrollToPosition(0)
+            if (it) sourceList.scrollToPosition(0)
         }
 
         continueEp = model.continueMedia ?: false
@@ -57,14 +45,13 @@ class NovelReadFragment : Fragment() {
             if (it != null) {
                 media = it
                 novelName = media.userPreferredName
-                progress = View.GONE
-                binding.mediaInfoProgressBar.visibility = progress
+                loading = false
                 if (!loaded) {
                     val sel = media.selected
                     searchQuery = sel?.server ?: media.name ?: media.nameRomaji
                     headerAdapter = NovelReadAdapter(media, this, model.novelSources)
                     novelResponseAdapter = NovelResponseAdapter(this)
-                    binding.animeSourceRecycler.adapter = ConcatAdapter(headerAdapter, novelResponseAdapter)
+                    sourceList.adapter = ConcatAdapter(headerAdapter, novelResponseAdapter)
                     loaded = true
                     Handler(Looper.getMainLooper()).postDelayed({
                         search(searchQuery, sel?.source ?: 0, auto = sel?.server == null)
@@ -110,29 +97,9 @@ class NovelReadFragment : Fragment() {
         media.selected = selected
     }
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View? {
-        _binding = FragmentAnimeWatchBinding.inflate(inflater, container, false)
-        return _binding?.root
-    }
-
     override fun onDestroy() {
         model.mangaReadSources?.flushText()
         super.onDestroy()
     }
 
-    private var state: Parcelable? = null
-    override fun onResume() {
-        super.onResume()
-        binding.mediaInfoProgressBar.visibility = progress
-        binding.animeSourceRecycler.layoutManager?.onRestoreInstanceState(state)
-    }
-
-    override fun onPause() {
-        super.onPause()
-        state = binding.animeSourceRecycler.layoutManager?.onSaveInstanceState()
-    }
 }

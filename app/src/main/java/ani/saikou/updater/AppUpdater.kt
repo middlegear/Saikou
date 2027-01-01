@@ -203,7 +203,7 @@ object AppUpdater {
                 throw IOException("HTTP ${response.code}: ${response.message}")
             }
 
-            val body = response.body ?: throw IOException("Empty response body")
+            val body = response.body
             val totalBytes = body.contentLength()
 
             body.byteStream().use { input ->

@@ -8,7 +8,6 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import androidx.core.view.GestureDetectorCompat
 import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
@@ -60,7 +59,7 @@ abstract class BaseImageAdapter(
                 }
             }
         } else {
-            val detector = GestureDetectorCompat(view.context, object : GesturesListener() {
+            val detector = android.view.GestureDetector(view.context, object : GesturesListener() {
                 override fun onSingleClick(event: MotionEvent) = activity.handleController()
             })
             view.findViewById<View>(R.id.imgProgCover).apply {

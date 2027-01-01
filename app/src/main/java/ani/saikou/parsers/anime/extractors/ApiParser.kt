@@ -96,7 +96,7 @@ class ApiParser(override val server: VideoServer) : VideoExtractor() {
                     url = sub.url,
                     type = subtitleType,
                     headers = baseHeaders,
-                    isDefault = sub.default ?: false
+                    isDefault = sub.default
                 )
             }
 

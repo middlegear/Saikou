@@ -1,23 +1,16 @@
 package ani.saikou.media.anime
 
-import android.graphics.Outline
-import android.view.ViewOutlineProvider
-import ani.saikou.download.Download
-import ani.saikou.download.Downloads
-import ani.saikou.download.downloadedCopy
-import ani.saikou.download.savedDownload
-import ani.saikou.download.DownloadButton
-import ani.saikou.download.torrentInfoHash
-import ani.saikou.download.MediaTypeTab
 import android.annotation.SuppressLint
 import android.content.DialogInterface
 import android.content.Intent
+import android.graphics.Outline
 import android.net.Uri
 import android.os.Bundle
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
@@ -27,18 +20,25 @@ import ani.saikou.*
 import ani.saikou.databinding.BottomSheetSelectorBinding
 import ani.saikou.databinding.ItemStreamBinding
 import ani.saikou.databinding.ItemUrlBinding
+import ani.saikou.download.Download
+import ani.saikou.download.DownloadButton
+import ani.saikou.download.Downloads
+import ani.saikou.download.MediaTypeTab
+import ani.saikou.download.downloadedCopy
+import ani.saikou.download.savedDownload
+import ani.saikou.download.torrentInfoHash
 import ani.saikou.media.Media
-import ani.saikou.media.MediaDetailsViewModel
 import ani.saikou.media.anime.mpv.MediaBridge
 import ani.saikou.media.anime.mpv.PlayerActivity
+import ani.saikou.media.details.MediaDetailsViewModel
 import ani.saikou.parsers.VideoExtractor
 import ani.saikou.parsers.VideoType
+import java.text.DecimalFormat
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.DecimalFormat
 
 class SelectorDialogFragment : BottomSheetDialogFragment() {
     private var _binding: BottomSheetSelectorBinding? = null

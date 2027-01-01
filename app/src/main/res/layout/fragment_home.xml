@@ -3,6 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/homeRefresh"
+    android:background="?android:attr/colorBackground"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:clipToPadding="false"
@@ -124,6 +125,7 @@
                             </LinearLayout>
 
                             <ProgressBar
+                                android:indeterminateTint="?attr/colorPrimary"
                                 android:id="@+id/homeUserDataProgressBar"
                                 style="?android:attr/progressBarStyleHorizontal"
                                 android:layout_width="match_parent"
@@ -331,6 +333,7 @@
                     </LinearLayout>
 
                     <ProgressBar
+                        android:indeterminateTint="?attr/colorPrimary"
                         android:id="@+id/homeWatchingProgressBar"
                         style="?android:attr/progressBarStyle"
                         android:layout_width="wrap_content"
@@ -405,6 +408,7 @@
                     </LinearLayout>
 
                     <ProgressBar
+                        android:indeterminateTint="?attr/colorPrimary"
                         android:id="@+id/homeFavAnimeProgressBar"
                         style="?android:attr/progressBarStyle"
                         android:layout_width="wrap_content"
@@ -481,6 +485,7 @@
                     </LinearLayout>
 
                     <ProgressBar
+                        android:indeterminateTint="?attr/colorPrimary"
                         android:id="@+id/homePlannedAnimeProgressBar"
                         style="?android:attr/progressBarStyle"
                         android:layout_width="wrap_content"
@@ -557,6 +562,7 @@
                     </LinearLayout>
 
                     <ProgressBar
+                        android:indeterminateTint="?attr/colorPrimary"
                         android:id="@+id/homeReadingProgressBar"
                         style="?android:attr/progressBarStyle"
                         android:layout_width="wrap_content"
@@ -631,6 +637,7 @@
                     </LinearLayout>
 
                     <ProgressBar
+                        android:indeterminateTint="?attr/colorPrimary"
                         android:id="@+id/homeFavMangaProgressBar"
                         style="?android:attr/progressBarStyle"
                         android:layout_width="wrap_content"
@@ -707,6 +714,7 @@
                     </LinearLayout>
 
                     <ProgressBar
+                        android:indeterminateTint="?attr/colorPrimary"
                         android:id="@+id/homePlannedMangaProgressBar"
                         style="?android:attr/progressBarStyle"
                         android:layout_width="wrap_content"
@@ -778,6 +786,7 @@
                     </LinearLayout>
 
                     <ProgressBar
+                        android:indeterminateTint="?attr/colorPrimary"
                         android:id="@+id/homeRecommendedProgressBar"
                         style="?android:attr/progressBarStyle"
                         android:layout_width="wrap_content"

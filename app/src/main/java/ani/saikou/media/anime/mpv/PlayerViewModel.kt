@@ -1,8 +1,5 @@
 package ani.saikou.media.anime.mpv
 
-import ani.saikou.download.offline
-import ani.saikou.download.downloadedCopy
-
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
@@ -23,10 +20,12 @@ import ani.saikou.connections.anilist.Anilist
 import ani.saikou.connections.discord.Discord
 import ani.saikou.connections.discord.WebSocketRPC
 import ani.saikou.connections.updateProgress
+import ani.saikou.download.downloadedCopy
+import ani.saikou.download.offline
 import ani.saikou.loadData
 import ani.saikou.media.Media
-import ani.saikou.media.MediaDetailsViewModel
 import ani.saikou.media.anime.Episode
+import ani.saikou.media.details.MediaDetailsViewModel
 import ani.saikou.others.TheMovieDatabase
 import ani.saikou.parsers.AnimeSources
 import ani.saikou.parsers.HAnimeSources
@@ -40,6 +39,9 @@ import ani.saikou.toast
 import ani.saikou.torrserver.TorrServerService
 import ani.saikou.torrserver.models.TorrentStats
 import ani.saikou.torrserver.utils.TorrentSettings
+import java.lang.ref.WeakReference
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -52,9 +54,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.lang.ref.WeakReference
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.math.roundToInt
 
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -315,6 +314,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         Log.d("mpv", "[PlayerViewModel] TorrServer ensured, bound=$torrServerBound")
     }
 
+    private var windowFocused = true
+
+    fun onWindowFocusChanged(focused: Boolean) {
+        windowFocused = focused
+        playbackService?.setWindowFocused(focused || !settings.focusPause)
+    }
+
     fun setMediaSessionActive(active: Boolean) {
         val service = playbackService
 
@@ -324,6 +330,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             )
 
             service.setSessionActive(active)
+            if (active) service.setWindowFocused(windowFocused || !settings.focusPause)
         } else {
             Log.w(
                 "mpv", "Cannot toggle media session state; service not bound yet. Queuing request."
@@ -384,8 +391,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         return WebSocketRPC.RPCConfig(
-            title = currentMedia.userPreferredName ?: currentMedia.nameRomaji ?: currentMedia.name
-            ?: "Unknown Anime",
+            title = currentMedia.userPreferredName,
             episode = ep.number,
             episodeTitle = ep.title?.takeIf { it.isNotBlank() && it != "null" },
             totalEpisodes = currentMedia.anime?.totalEpisodes?.toString(),
@@ -891,6 +897,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             mediaDetailsModel.setMedia(currentMedia)
 
             Log.d("mpv", "[PlayerViewModel] Stopping previous playback before loading episode ${ep.number}")
+            playbackService?.cancelFocusResume()
             player?.stop()
 
             val isTorrent = isMagnet(resolvedVideo.file.url)
@@ -967,7 +974,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
                     val loadSucceeded = loadMedia(
                         playbackUrl,
-                        headers ?: emptyMap(),
+                        headers,
                         startPosition,
                         externalAudio,
                         externalSubs,
@@ -1284,15 +1291,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun pause(showPausedScreen: Boolean = false) {
         saveCurrentPosition()
+        playbackService?.cancelFocusResume()
         player?.pause(showPausedScreen)
     }
 
     fun play() {
+        playbackService?.cancelFocusResume()
         player?.play()
     }
 
     fun stop() {
         saveCurrentPosition()
+        playbackService?.cancelFocusResume()
         player?.stop()
     }
 

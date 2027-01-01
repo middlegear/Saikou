@@ -4,16 +4,16 @@ import android.annotation.SuppressLint
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
 import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.recyclerview.widget.RecyclerView
 import ani.saikou.*
-import ani.saikou.media.anime.handleProgress
 import ani.saikou.databinding.ItemAnimeWatchBinding
 import ani.saikou.databinding.ItemChipBinding
 import ani.saikou.media.Media
-import ani.saikou.media.SourceSearchDialogFragment
+import ani.saikou.media.anime.handleProgress
+import ani.saikou.media.details.bindSourceSelector
+import ani.saikou.media.sources.SourceSearchDialogFragment
 import ani.saikou.parsers.MangaReadSources
 import com.google.android.material.chip.Chip
 import kotlinx.coroutines.MainScope
@@ -46,21 +46,17 @@ class MangaReadAdapter(
         }
 
         // Source Selection
-        val source = media.selected!!.source.let {
-            if (it >= mangaReadSources.names.size) 0 else it
-        }
-        binding.animeSource.setText(mangaReadSources.names[source])
+        val source = media.selected!!.source
+        binding.animeSourceSearch.visibility = if (mangaReadSources.hasSource(source)) View.VISIBLE else View.GONE
         mangaReadSources[source].apply {
             binding.animeSourceTitle.text = showUserText
             showUserTextListener = {
                 MainScope().launch { binding.animeSourceTitle.text = it }
             }
         }
-        binding.animeSource.setAdapter(
-            ArrayAdapter(fragment.requireContext(), R.layout.item_dropdown, mangaReadSources.names)
-        )
         binding.animeSourceTitle.isSelected = true
-        binding.animeSource.setOnItemClickListener { _, _, i, _ ->
+        binding.animeSource.bindSourceSelector(mangaReadSources, source) { i ->
+            binding.animeSourceSearch.visibility = View.VISIBLE
             fragment.onSourceChange(i).apply {
                 binding.animeSourceTitle.text = showUserText
                 showUserTextListener = {
@@ -197,7 +193,8 @@ class MangaReadAdapter(
             if (media.manga.chapters!!.isNotEmpty())
                 binding.animeSourceNotFound.visibility = View.GONE
             else
-                binding.animeSourceNotFound.visibility = View.VISIBLE
+                binding.animeSourceNotFound.visibility =
+                    if (mangaReadSources.hasSource(media.selected!!.source)) View.VISIBLE else View.GONE
         } else {
             binding.animeSourceContinue.visibility = View.GONE
             binding.animeSourceNotFound.visibility = View.GONE

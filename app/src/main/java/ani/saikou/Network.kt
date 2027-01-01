@@ -20,11 +20,9 @@ import okhttp3.Cache
 import okhttp3.OkHttpClient
 import java.io.File
 import java.io.PrintWriter
-import java.io.Serializable
 import java.io.StringWriter
 import java.util.concurrent.*
 import kotlin.reflect.KClass
-import kotlin.reflect.KFunction
 
 val defaultHeaders = mapOf(
     "User-Agent" to "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Mobile Safari/537.36",
@@ -160,31 +158,16 @@ suspend fun <T> tryWithSuspend(
     }
 }
 
-/**
- * A url, which can also have headers
- * **/
-data class FileUrl(
-    val url: String,
-    val headers: Map<String, String> = mapOf()
-) : Serializable {
-    companion object {
-        operator fun get(url: String?, headers: Map<String, String> = mapOf()): FileUrl? {
-            return FileUrl(url ?: return null, headers)
-        }
-    }
-}
-
-//Credits to leg
 data class Lazier<T>(
-    val lClass: KFunction<T>,
-    val name: String
-) {
-    val get = lazy { lClass.call() }
-}
+    val factory: () -> T,
+    val name: String,
+    val sourceId: Int = 0,
+    val get: Lazy<T> = lazy(factory)
+)
 
-fun <T> lazyList(vararg objects: Pair<String, KFunction<T>>): List<Lazier<T>> {
-    return objects.map {
-        Lazier(it.second, it.first)
+fun <T> lazyList(vararg objects: Pair<String, () -> T>): List<Lazier<T>> {
+    return objects.mapIndexed { index, item ->
+        Lazier(item.second, item.first, sourceId = index)
     }
 }
 

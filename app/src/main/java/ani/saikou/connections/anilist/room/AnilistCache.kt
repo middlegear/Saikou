@@ -19,7 +19,7 @@ import okio.ByteString.Companion.encodeUtf8
 
 /** Persistent responses and in-flight reads are isolated by authorization context. */
 object AnilistCache {
-    const val UNTIL_EDIT = Int.MAX_VALUE
+    // List edits also invalidate cached responses immediately.
     const val FIVE_MINUTES = 5
     const val SIX_HOURS = 6 * 60
     const val TWENTY_FOUR_HOURS = 24 * 60
@@ -66,10 +66,10 @@ object AnilistCache {
     }
 
     // Only lists can be compressed: other buckets use JSON IDs for targeted eviction.
-    private fun encode(raw: String, persistent: Boolean): String? {
+    private fun encode(raw: String, compressible: Boolean): String? {
         val bytes = raw.toByteArray()
         if (bytes.size <= MAX_ROW_BYTES) return raw
-        if (!persistent) return null
+        if (!compressible) return null
         val buffer = ByteArrayOutputStream()
         GZIPOutputStream(buffer).use { it.write(bytes) }
         val packed = GZIP_PREFIX + Base64.encodeToString(buffer.toByteArray(), Base64.NO_WRAP)
@@ -96,29 +96,30 @@ object AnilistCache {
                     storage.get(key)?.let { it.copy(rawJson = unpack(it.rawJson)) }
                 }
                 val now = System.currentTimeMillis()
-                val persistent = ttl == UNTIL_EDIT
-                if (entry != null && now < entry.expiresAt && (persistent || now < entry.createdAt + ttl * 60_000L)) {
+                // Cap older entries that were stored with no expiration.
+                val expiresAt = entry?.let { minOf(it.expiresAt, it.createdAt + ttl * 60_000L) } ?: 0L
+                if (entry != null && now < expiresAt) {
                     Log.d("AniListGraphQL", "$trace ROOM HIT")
                     return@async entry.rawJson
                 }
                 Log.d("AniListGraphQL", "$trace ROOM " + if (entry == null) "MISS" else "EXPIRED")
-                val stale = entry?.takeIf { now - it.expiresAt <= STALE_MS }?.rawJson
+                val stale = entry?.takeIf { now - expiresAt <= STALE_MS }?.rawJson
                 val raw = try { fetch() } catch (e: java.io.IOException) {
                     if (stale == null) throw e
                     Log.d("AniListGraphQL", "$trace ROOM STALE fallback")
                     return@async stale
                 } ?: return@async null
                 // A fallback never renews its own expiry. Avoid oversized CursorWindow rows.
-                encode(raw, persistent && bucket == "lists")?.let { payload ->
+                encode(raw, bucket == "lists")?.let { payload ->
                     writes.withLock {
                         if (version == generation) database { storage ->
                             val created = System.currentTimeMillis()
-                            val expiry = if (persistent) Long.MAX_VALUE else created + ttl * 60_000L
+                            val expiry = created + ttl * 60_000L
                             storage.put(AnilistCacheEntity(key, payload, expiry, created))
-                            Log.d("AniListGraphQL", "$trace ROOM STORE " + if (persistent) "until edit" else "$ttl min")
+                            Log.d("AniListGraphQL", "$trace ROOM STORE $ttl min")
                             if (created >= nextTrim) {
                                 storage.deleteExpired(created - STALE_MS)
-                                storage.trim(MAX_ROWS, Long.MAX_VALUE)
+                                storage.trim(MAX_ROWS)
                                 nextTrim = created + 15 * 60_000L
                             }
                         }

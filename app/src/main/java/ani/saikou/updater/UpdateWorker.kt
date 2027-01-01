@@ -25,12 +25,6 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         @Synchronized
         fun automatic(context: Context) = loadData<Boolean>("check_update", context, toast = false) != false
 
-        @Synchronized
-        fun setAutomatic(context: Context, enabled: Boolean) {
-            ani.saikou.saveData("check_update", enabled, context)
-            schedule(context)
-        }
-
         fun schedule(context: Context) {
             if (!automatic(context)) {
                 WorkManager.getInstance(context).cancelUniqueWork(CHANNEL)

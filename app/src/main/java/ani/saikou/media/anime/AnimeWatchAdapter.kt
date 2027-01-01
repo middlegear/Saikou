@@ -6,7 +6,6 @@ import android.net.Uri
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
 import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.recyclerview.widget.RecyclerView
@@ -14,7 +13,8 @@ import ani.saikou.*
 import ani.saikou.databinding.ItemAnimeWatchBinding
 import ani.saikou.databinding.ItemChipBinding
 import ani.saikou.media.Media
-import ani.saikou.media.SourceSearchDialogFragment
+import ani.saikou.media.details.bindSourceSelector
+import ani.saikou.media.sources.SourceSearchDialogFragment
 import ani.saikou.parsers.WatchSources
 import com.google.android.material.chip.Chip
 import kotlinx.coroutines.MainScope
@@ -37,6 +37,7 @@ class AnimeWatchAdapter(
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val binding = holder.binding
         _binding = binding
+        showLoading(fragment.fetchingEpisodes)
 
         // YouTube
         if (media.anime!!.youtube != null && fragment.uiSettings.showYtButton) {
@@ -69,8 +70,8 @@ class AnimeWatchAdapter(
         }
 
         // Source Selection
-        val source = media.selected!!.source.let { if (it >= watchSources.names.size) 0 else it }
-        binding.animeSource.setText(watchSources.names[source])
+        val source = media.selected!!.source
+        binding.animeSourceSearch.visibility = if (watchSources.hasSource(source)) View.VISIBLE else View.GONE
         watchSources[source].apply {
             this.selectDub = media.selected!!.preferDub
             binding.animeSourceTitle.text = showUserText
@@ -81,11 +82,9 @@ class AnimeWatchAdapter(
                 if (isDubAvailableSeparately) View.VISIBLE else View.GONE
         }
 
-        binding.animeSource.setAdapter(
-            ArrayAdapter(fragment.requireContext(), R.layout.item_dropdown, watchSources.names)
-        )
         binding.animeSourceTitle.isSelected = true
-        binding.animeSource.setOnItemClickListener { _, _, i, _ ->
+        binding.animeSource.bindSourceSelector(watchSources, source) { i ->
+            binding.animeSourceSearch.visibility = View.VISIBLE
             fragment.onSourceChange(i).apply {
                 binding.animeSourceTitle.text = showUserText
                 showUserTextListener = {
@@ -243,17 +242,22 @@ class AnimeWatchAdapter(
             } else {
                 binding.animeSourceContinue.visibility = View.GONE
             }
-            binding.animeSourceProgressBar.visibility = View.GONE
+            showLoading(fragment.fetchingEpisodes)
             if (media.anime.episodes!!.isNotEmpty())
                 binding.animeSourceNotFound.visibility = View.GONE
             else
-                binding.animeSourceNotFound.visibility = View.VISIBLE
+                binding.animeSourceNotFound.visibility =
+                    if (watchSources.hasSource(media.selected!!.source)) View.VISIBLE else View.GONE
         } else {
             binding.animeSourceContinue.visibility = View.GONE
             binding.animeSourceNotFound.visibility = View.GONE
             clearChips()
-            binding.animeSourceProgressBar.visibility = View.VISIBLE
+            showLoading(fragment.fetchingEpisodes)
         }
+    }
+
+    fun showLoading(fetching: Boolean) {
+        _binding?.animeSourceProgressBar?.visibility = if (fetching) View.VISIBLE else View.GONE
     }
 
     override fun getItemCount(): Int = 1

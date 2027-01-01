@@ -2,19 +2,13 @@ package ani.saikou
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.Application
 import android.content.Context
 import android.os.Bundle
-import androidx.multidex.MultiDex
-import androidx.multidex.MultiDexApplication
 //import ani.saikou.others.DisabledReports
 
 @SuppressLint("StaticFieldLeak")
-class App : MultiDexApplication() {
-    override fun attachBaseContext(base: Context?) {
-        super.attachBaseContext(base)
-        MultiDex.install(this)
-    }
-
+class App : Application() {
     init {
         instance = this
     }
@@ -23,6 +17,7 @@ class App : MultiDexApplication() {
 
     override fun onCreate() {
         super.onCreate()
+        ani.saikou.settings.appearance.MaterialPalette.initialize(this)
         registerActivityLifecycleCallbacks(mFTActivityLifecycleCallbacks)
 
         ani.saikou.connections.discord.Discord.initialize(this)
@@ -33,7 +28,9 @@ class App : MultiDexApplication() {
 
     inner class FTActivityLifecycleCallbacks : ActivityLifecycleCallbacks {
         var currentActivity: Activity? = null
-        override fun onActivityCreated(p0: Activity, p1: Bundle?) {}
+        override fun onActivityCreated(p0: Activity, p1: Bundle?) {
+            ani.saikou.settings.appearance.MaterialPalette.applyTo(p0)
+        }
         override fun onActivityStarted(p0: Activity) {
             currentActivity = p0
         }

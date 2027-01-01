@@ -10,8 +10,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -39,20 +37,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import ani.saikou.media.MediaDetailsViewModel
-import ani.saikou.media.anime.mpv.PlayerEpisodeUiState
 import ani.saikou.media.anime.mpv.PlaybackState
+import ani.saikou.media.anime.mpv.PlayerEpisodeUiState
 import ani.saikou.media.anime.mpv.PlayerScreenActions
 import ani.saikou.media.anime.mpv.PlayerViewModel
 import ani.saikou.media.anime.mpv.ui.components.PlayerControlsLayout
 import ani.saikou.media.anime.mpv.ui.components.backdrops.LoadingScreen
 import ani.saikou.media.anime.mpv.ui.components.backdrops.PausedScreen
-import kotlinx.coroutines.delay
-import kotlin.time.Duration.Companion.seconds
+import ani.saikou.media.details.MediaDetailsViewModel
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
 
 private const val TAG = "mpv_ui"
 

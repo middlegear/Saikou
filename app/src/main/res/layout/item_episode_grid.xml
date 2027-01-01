@@ -8,7 +8,7 @@
     android:layout_margin="8dp"
     android:clipToPadding="false"
     android:translationZ="8dp"
-    app:cardBackgroundColor="@color/nav_bg"
+    app:cardBackgroundColor="?attr/colorSurfaceContainer"
     app:cardCornerRadius="16dp"
     app:cardElevation="4dp">
 
@@ -24,7 +24,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:alpha="0.6"
-        android:background="@color/bg_black" />
+        android:background="@android:color/black" />
 
     <View
         android:id="@+id/itemEpisodeFillerView"
@@ -96,7 +96,7 @@
             android:layout_width="0dp"
             android:layout_height="2dp"
             android:layout_weight="0"
-            android:background="@color/pink_500" />
+            android:background="?attr/colorPrimary" />
 
         <View
             android:id="@+id/itemEpisodeProgressEmpty"
@@ -111,7 +111,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:alpha="0.33"
-        android:background="@color/bg"
+        android:background="?attr/colorSurface"
         android:visibility="gone" />
 
     <ImageView
@@ -122,6 +122,6 @@
         android:layout_margin="8dp"
         android:visibility="gone"
         app:srcCompat="@drawable/ic_round_remove_red_eye_24"
-        app:tint="@color/bg_opp"
+        app:tint="@android:color/white"
         tools:ignore="ContentDescription" />
 </androidx.cardview.widget.CardView>

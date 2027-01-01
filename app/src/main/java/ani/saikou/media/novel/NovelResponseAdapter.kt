@@ -25,7 +25,6 @@ class NovelResponseAdapter(val fragment: NovelReadFragment) : RecyclerView.Adapt
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val binding = holder.binding
         val novel = list[position]
-        setAnimation(fragment.requireContext(), holder.binding.root, fragment.uiSettings)
 
         val cover = GlideUrl(novel.coverUrl.url){ novel.coverUrl.headers }
         Glide.with(binding.itemEpisodeImage).load(cover).override(400,0).into(binding.itemEpisodeImage)
@@ -53,5 +52,13 @@ class NovelResponseAdapter(val fragment: NovelReadFragment) : RecyclerView.Adapt
         val size = list.size
         list.clear()
         notifyItemRangeRemoved(0, size)
+    }
+
+    override fun onViewAttachedToWindow(holder: ViewHolder) {
+        setAnimation(holder.itemView, fragment.uiSettings)
+    }
+
+    override fun onViewDetachedFromWindow(holder: ViewHolder) {
+        holder.itemView.clearAnimation()
     }
 }

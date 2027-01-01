@@ -1,7 +1,5 @@
 package ani.saikou.media.anime.mpv
 
-import ani.saikou.download.offline
-
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -24,9 +22,10 @@ import androidx.lifecycle.repeatOnLifecycle
 import ani.saikou.R
 import ani.saikou.compose.SaikouTheme
 import ani.saikou.connections.anilist.Anilist
+import ani.saikou.download.offline
 import ani.saikou.loadData
-import ani.saikou.media.MediaDetailsViewModel
 import ani.saikou.media.anime.mpv.ui.PlayerScreen
+import ani.saikou.media.details.MediaDetailsViewModel
 import ani.saikou.saveData
 import ani.saikou.toast
 import kotlinx.coroutines.flow.combine
@@ -39,7 +38,6 @@ class PlayerActivity : AppCompatActivity() {
     private val TAG = "mpv"
 
     private var isExiting = false
-    private var resumeOnFocusGain = false
 
     override fun finish() {
         isExiting = true
@@ -265,27 +263,15 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        playerModel.setMediaSessionActive(hasFocus)
-
-        if (playerModel.settings.focusPause) {
-            if (!hasFocus) {
-                if (playerModel.isPlaying.value) {
-                    resumeOnFocusGain = true
-                    playerModel.pause()
-                }
-            } else {
-                if (resumeOnFocusGain) {
-                    resumeOnFocusGain = false
-                    playerModel.play()
-                    hideSystemUi()
-                }
-            }
-        }
+        // Bluetooth and system overlays can briefly take window focus. Keep the
+        // media session registered from onStart to onStop.
+        playerModel.onWindowFocusChanged(hasFocus)
+        if (hasFocus && playerModel.settings.focusPause) hideSystemUi()
     }
 
     private fun hideSystemUi() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.setDecorFitsSystemWindows(false)
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
             window.insetsController?.let { controller ->
                 controller.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
                 controller.systemBarsBehavior =

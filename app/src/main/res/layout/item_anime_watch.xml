@@ -90,7 +90,7 @@
 <!--                android:layout_height="wrap_content"-->
 <!--                android:padding="8dp"-->
 <!--                app:srcCompat="@drawable/ic_round_notifications_none_24"-->
-<!--                app:tint="@color/bg_opp"-->
+<!--                app:tint="?attr/colorOnSurface"-->
 <!--                tools:ignore="ContentDescription,ImageContrastCheck" />-->
         </LinearLayout>
 
@@ -116,6 +116,7 @@
                     android:padding="12dp"
                     app:cornerRadius="0dp"
                     app:showText="false"
+                    app:trackTint="@color/switch_track"
                     app:thumbTint="@color/button_switch_track" />
 
                 <TextView
@@ -170,7 +171,7 @@
                 android:alpha="0.33"
                 android:padding="8dp"
                 app:srcCompat="@drawable/ic_round_view_list_24"
-                app:tint="@color/bg_opp"
+                app:tint="?attr/colorOnSurface"
                 tools:ignore="ContentDescription,ImageContrastCheck" />
 
             <ImageView
@@ -180,7 +181,7 @@
                 android:alpha="0.33"
                 android:padding="8dp"
                 app:srcCompat="@drawable/ic_round_grid_view_24"
-                app:tint="@color/bg_opp"
+                app:tint="?attr/colorOnSurface"
                 tools:ignore="ContentDescription,ImageContrastCheck" />
 
             <ImageView
@@ -190,7 +191,7 @@
                 android:alpha="0.33"
                 android:padding="8dp"
                 app:srcCompat="@drawable/ic_round_view_comfy_24"
-                app:tint="@color/bg_opp"
+                app:tint="?attr/colorOnSurface"
                 tools:ignore="ContentDescription,ImageContrastCheck" />
 
             <ImageView
@@ -201,7 +202,7 @@
                 android:padding="8dp"
                 android:rotation="90"
                 app:srcCompat="@drawable/ic_round_arrow_back_ios_new_24"
-                app:tint="@color/bg_opp"
+                app:tint="?attr/colorOnSurface"
                 tools:ignore="ContentDescription,ImageContrastCheck" />
         </LinearLayout>
 
@@ -229,7 +230,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="match_parent"
                 android:alpha="0.6"
-                android:background="@color/bg_black" />
+                android:background="@android:color/black" />
 
             <View
                 android:id="@+id/itemEpisodeFillerView"
@@ -263,7 +264,7 @@
                     android:layout_width="0dp"
                     android:layout_height="2dp"
                     android:layout_weight="0"
-                    android:background="@color/pink_500" />
+                    android:background="?attr/colorPrimary" />
 
                 <View
                     android:id="@+id/itemEpisodeProgressEmpty"
@@ -297,6 +298,7 @@
     <ProgressBar
         android:id="@+id/animeSourceProgressBar"
         style="?android:attr/progressBarStyle"
+        android:indeterminateTint="?attr/colorPrimary"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginBottom="8dp"

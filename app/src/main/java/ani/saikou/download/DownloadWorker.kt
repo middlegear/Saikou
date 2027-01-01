@@ -269,7 +269,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
     private suspend fun resolve(item: Download): Stream {
         val sources = if (item.adult) HAnimeSources else AnimeSources
-        require(item.source in sources.list.indices)
+        require(sources.list.any { it.sourceId == item.source }) { "The original source for this download is unavailable" }
         val extractor = requireNotNull(sources[item.source].loadSingleVideoServer(
             item.server, requireNotNull(item.link), item.extra, false
         ))

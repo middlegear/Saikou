@@ -15,7 +15,6 @@ import androidx.activity.addCallback
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.math.MathUtils.clamp
-import androidx.core.view.GestureDetectorCompat
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
@@ -24,12 +23,13 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import ani.saikou.*
 import ani.saikou.connections.anilist.Anilist
+
 //import ani.saikou.connections.discord.Discord
 //import ani.saikou.connections.discord.RPC
 import ani.saikou.connections.updateProgress
 import ani.saikou.databinding.ActivityMangaReaderBinding
 import ani.saikou.media.Media
-import ani.saikou.media.MediaDetailsViewModel
+import ani.saikou.media.details.MediaDetailsViewModel
 import ani.saikou.media.manga.MangaChapter
 import ani.saikou.others.ImageViewDialog
 import ani.saikou.others.getSerialized
@@ -176,7 +176,7 @@ class MangaReaderActivity : AppCompatActivity() {
 
         model.mangaReadSources = if (media.isAdult) HMangaSources else MangaSources
         binding.mangaReaderSource.visibility = if (settings.showSource) View.VISIBLE else View.GONE
-        binding.mangaReaderSource.text = if (offline) "Offline" else model.mangaReadSources!!.names[media.selected!!.source]
+        binding.mangaReaderSource.text = if (offline) "Offline" else model.mangaReadSources!!.nameFor(media.selected!!.source)
 
         binding.mangaReaderTitle.text = media.userPreferredName
 
@@ -249,7 +249,7 @@ class MangaReaderActivity : AppCompatActivity() {
                 media.manga!!.selectedChapter = chapter.number
                 if (!offline) media.selected = model.loadSelected(media)
                 binding.mangaReaderSource.text = if (chap.images().firstOrNull()?.url?.url?.startsWith("file://") == true)
-                    getString(R.string.downloads_saved) else model.mangaReadSources!!.names[media.selected!!.source]
+                    getString(R.string.downloads_saved) else model.mangaReadSources!!.nameFor(media.selected!!.source)
                 saveData("${media.id}_current_chp", chap.number, this)
                 currentChapterIndex = chaptersArr.indexOf(chap.number)
                 binding.mangaReaderChapterSelect.setSelection(currentChapterIndex)
@@ -408,7 +408,7 @@ class MangaReaderActivity : AppCompatActivity() {
             binding.mangaReaderRecyclerContainer.visibility = View.VISIBLE
             binding.mangaReaderRecyclerContainer.controller.settings.isRotationEnabled = settings.default.rotation
 
-            val detector = GestureDetectorCompat(this, object : GesturesListener() {
+            val detector = android.view.GestureDetector(this, object : GesturesListener() {
                 override fun onLongPress(e: MotionEvent) {
                     if (binding.mangaReaderRecycler.findChildViewUnder(e.x, e.y).let { child ->
                             child ?: return@let false

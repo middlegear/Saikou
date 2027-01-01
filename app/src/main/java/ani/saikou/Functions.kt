@@ -323,10 +323,12 @@ class InputFilterMinMax(
 
 class ZoomOutPageTransformer(private val uiSettings: UserInterfaceSettings) :
     ViewPager2.PageTransformer {
+    private var activePage: java.lang.ref.WeakReference<View>? = null
+
     override fun transformPage(view: View, position: Float) {
-        if (position == 0.0f && uiSettings.layoutAnimations) {
+        if (position == 0f && uiSettings.layoutAnimations && uiSettings.animationSpeed > 0f && activePage?.get() !== view) {
+            activePage = java.lang.ref.WeakReference(view)
             setAnimation(
-                view.context,
                 view,
                 uiSettings,
                 300,
@@ -339,15 +341,16 @@ class ZoomOutPageTransformer(private val uiSettings: UserInterfaceSettings) :
     }
 }
 
+private val cardInterpolator = OvershootInterpolator(1.4f)
+
 fun setAnimation(
-    context: Context,
     viewToAnimate: View,
     uiSettings: UserInterfaceSettings,
     duration: Long = 150,
     list: FloatArray = floatArrayOf(0.0f, 1.0f, 0.0f, 1.0f),
     pivot: Pair<Float, Float> = 0.5f to 0.5f
 ) {
-    if (uiSettings.layoutAnimations) {
+    if (uiSettings.layoutAnimations && uiSettings.animationSpeed > 0f) {
         val anim = ScaleAnimation(
             list[0],
             list[1],
@@ -359,7 +362,7 @@ fun setAnimation(
             pivot.second
         )
         anim.duration = (duration * uiSettings.animationSpeed).toLong()
-        anim.setInterpolator(context, R.anim.over_shoot)
+        anim.interpolator = cardInterpolator
         viewToAnimate.startAnimation(anim)
     }
 }
@@ -814,12 +817,20 @@ fun snackString(s: String?, activity: Activity? = null, clipboard: String? = nul
     }
 }
 
+// Android 15+ draws edge-to-edge. Older versions still need explicit bar colors.
+@Suppress("DEPRECATION")
+internal fun android.view.Window.setLegacyBarColors(status: Int, navigation: Int? = null) {
+    if (android.os.Build.VERSION.SDK_INT < 35) {
+        statusBarColor = status
+        if (navigation != null) navigationBarColor = navigation
+    }
+}
+
 open class NoPaddingArrayAdapter<T>(context: Context, layoutId: Int, items: List<T>) :
     ArrayAdapter<T>(context, layoutId, items) {
     override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
         val view = super.getView(position, convertView, parent)
-        view.setPadding(0, view.paddingTop, view.paddingRight, view.paddingBottom)
-        (view as TextView).setTextColor(Color.WHITE)
+        view.setPaddingRelative(12f.px, view.paddingTop, view.paddingEnd, view.paddingBottom)
         return view
     }
 }

@@ -122,7 +122,7 @@
             android:contentDescription="@string/downloads_running"
             android:max="1000"
             android:visibility="gone"
-            app:indicatorColor="?attr/colorSecondary"
+            app:indicatorColor="@color/violet_400"
             app:indicatorInset="10dp"
             app:indicatorSize="28dp"
             app:trackThickness="3dp"

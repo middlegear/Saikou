@@ -10,7 +10,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import ani.saikou.BottomSheetDialogFragment
 import ani.saikou.databinding.BottomSheetBookBinding
 import ani.saikou.loadImage
-import ani.saikou.media.MediaDetailsViewModel
+import ani.saikou.media.details.MediaDetailsViewModel
 import ani.saikou.others.getSerialized
 import ani.saikou.parsers.ShowResponse
 import kotlinx.coroutines.Dispatchers

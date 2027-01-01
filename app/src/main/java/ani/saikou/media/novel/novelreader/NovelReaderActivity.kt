@@ -17,7 +17,6 @@ import android.widget.AdapterView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.net.toUri
-import androidx.core.view.GestureDetectorCompat
 import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
 import ani.saikou.GesturesListener
@@ -160,7 +159,7 @@ class NovelReaderActivity : AppCompatActivity(), EbookReaderEventListener {
             NovelReaderSettingsDialogFragment.newInstance().show(supportFragmentManager, NovelReaderSettingsDialogFragment.TAG)
         }
 
-        val gestureDetector = GestureDetectorCompat(this, object : GesturesListener() {
+        val gestureDetector = android.view.GestureDetector(this, object : GesturesListener() {
             override fun onSingleClick(event: MotionEvent) {
                 handleController()
             }

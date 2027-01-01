@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android">
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:tint="?android:attr/colorBackground">
     <gradient
         android:type="linear"
         android:angle="90"
-        android:startColor="@color/bg"
-        android:endColor="@color/nav_bg_inv" />
+        android:startColor="#FFFFFFFF"
+        android:centerY="0.22"
+        android:centerColor="#FFFFFFFF"
+        android:endColor="#00FFFFFF" />
 </shape>

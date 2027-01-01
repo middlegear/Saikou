@@ -16,6 +16,7 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:windowContentTransitions">true</item>
+        <item name="android:colorBackground">@color/bg</item>
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:fontFamily">@font/poppins</item>
         <item name="android:textColor">@color/bg_black</item>
@@ -47,7 +48,9 @@
         <item name="android:navigationBarColor">@color/nav_bg</item>
     </style>
 
-    <style name="DialogTheme" parent="Theme.Saikou">
+    <style name="DialogTheme" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="colorAccent">?attr/colorPrimary</item>
+        <item name="android:colorAccent">?attr/colorPrimary</item>
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="windowActionBar">false</item>
@@ -55,5 +58,11 @@
         <item name="android:windowIsFloating">true</item>
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowBackground">@drawable/shape_corner_16dp</item>
+    </style>
+    <style name="MaterialPaletteOverlay">
+        <item name="colorPrimary">#6750A4</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#625B71</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
     </style>
 </resources>

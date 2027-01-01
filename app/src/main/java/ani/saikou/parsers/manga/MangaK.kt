@@ -76,7 +76,7 @@ class MangaK : MangaParser() {
         return try {
             val response = client.get(url)
             val body = response.body.string()
-            val res = json.decodeFromString<ChapterResponse>(body ?: "")
+            val res = json.decodeFromString<ChapterResponse>(body)
 
             val withResolvedNumbers = res.data.chapters.map { chapter ->
                 val resolvedNumber = chapter.chapterNumber

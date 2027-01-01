@@ -62,7 +62,6 @@ class MangaChapterAdapter(
         when (holder) {
             is ChapterCompactViewHolder -> {
                 val binding = holder.binding
-                setAnimation(fragment.requireContext(), holder.binding.root, fragment.uiSettings)
                 val ep = arr[position]
                 binding.itemEpisodeNumber.text = ep.number
                 if (media.userProgress != null) {
@@ -80,7 +79,6 @@ class MangaChapterAdapter(
             is ChapterListViewHolder    -> {
                 val binding = holder.binding
                 val ep = arr[position]
-                setAnimation(fragment.requireContext(), holder.binding.root, fragment.uiSettings)
                 binding.itemChapterNumber.text = ep.number
                 holder.downloadButton.bind(MediaTypeTab.MANGA, media.id.toString(), ep.number) {
                     ani.saikou.download.downloadMangaChapter(fragment.requireActivity(), media, ep)
@@ -118,5 +116,13 @@ class MangaChapterAdapter(
 
     fun updateType(t: Int) {
         type = t
+    }
+
+    override fun onViewAttachedToWindow(holder: RecyclerView.ViewHolder) {
+        setAnimation(holder.itemView, fragment.uiSettings)
+    }
+
+    override fun onViewDetachedFromWindow(holder: RecyclerView.ViewHolder) {
+        holder.itemView.clearAnimation()
     }
 }

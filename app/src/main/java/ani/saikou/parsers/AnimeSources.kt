@@ -31,5 +31,5 @@ object HAnimeSources : WatchSources() {
     )
 
     override val list: List<Lazier<BaseParser>>
-        get() = hList + AnimeSources.list
+        get() = (hList + AnimeSources.list).mapIndexed { index, parser -> parser.copy(sourceId = index) }
 }

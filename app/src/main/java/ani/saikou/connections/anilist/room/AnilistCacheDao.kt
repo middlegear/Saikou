@@ -18,8 +18,8 @@ interface AnilistCacheDao {
     suspend fun deleteExpired(now: Long = System.currentTimeMillis())
 
     @Query("DELETE FROM anilist_query_cache WHERE cacheKey IN " +
-        "(SELECT cacheKey FROM anilist_query_cache WHERE expiresAt != :persistentExpiry ORDER BY createdAt DESC LIMIT -1 OFFSET :limit)")
-    suspend fun trim(limit: Int, persistentExpiry: Long)
+        "(SELECT cacheKey FROM anilist_query_cache ORDER BY createdAt DESC LIMIT -1 OFFSET :limit)")
+    suspend fun trim(limit: Int)
 
     // Lists can gain a new entry. Detail and browse results only need eviction
     // when they contain the edited media. A list-entry deletion may lack a media ID.

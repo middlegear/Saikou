@@ -67,11 +67,11 @@ class ImageProxy(
             call.timeout().timeout(8, java.util.concurrent.TimeUnit.SECONDS)
             call.await().use { response ->
                 if (!response.isSuccessful) {
-                    Log.w(TAG, "Discord returned ${response.code}: ${response.body?.string()}")
+                    Log.w(TAG, "Discord returned ${response.code}: ${response.body.string()}")
                     return@runCatching null
                 }
 
-                val bodyStr = response.body?.string() ?: return@runCatching null
+                val bodyStr = response.body.string()
                 json.decodeFromString<List<ExternalAssetResponseItem>>(bodyStr)
             }
         }.onFailure {

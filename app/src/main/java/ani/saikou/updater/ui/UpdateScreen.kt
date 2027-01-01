@@ -18,10 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.res.stringResource
-import ani.saikou.settings.SettingsHeader
-import ani.saikou.settings.SettingsBackButton
-import ani.saikou.settings.SettingsPageIcon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,23 +30,27 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import ani.saikou.R
 import ani.saikou.BuildConfig
+import ani.saikou.R
 import ani.saikou.compose.SaikouTheme
+import ani.saikou.settings.components.SettingsBackButton
+import ani.saikou.settings.components.SettingsHeader
+import ani.saikou.settings.components.SettingsPageIcon
 import ani.saikou.updater.UpdateState
 import ani.saikou.updater.ui.components.ChangelogSection
 import ani.saikou.updater.ui.components.CheckingForUpdatesSection
 import ani.saikou.updater.ui.components.DownloadProgressSection
 import ani.saikou.updater.ui.components.ErrorStateSection
 import ani.saikou.updater.ui.components.IdleStateContent
-import ani.saikou.updater.ui.components.UpdateActionButtons
+import ani.saikou.updater.ui.components.DownloadUpdateButton
 import java.io.File
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun AppUpdateContent(
@@ -61,8 +61,7 @@ fun AppUpdateContent(
     onInstall: (File) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    verified: Boolean = false,
-    preferences: @Composable () -> Unit = {}
+    verified: Boolean = false
 ) {
     var isDismissing by remember { mutableStateOf(false) }
 
@@ -122,8 +121,6 @@ fun AppUpdateContent(
             )
         }
 
-        preferences()
-
         // --- DYNAMIC CONTENT ---
         Box(
             modifier = Modifier
@@ -172,7 +169,7 @@ fun AppUpdateContent(
                                     .padding(horizontal = 20.dp, vertical = 16.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                CheckingForUpdatesSection(onCancelCheck = handleDismiss)
+                                CheckingForUpdatesSection()
                             }
                         }
                         is UpdateState.Available -> {
@@ -195,14 +192,9 @@ fun AppUpdateContent(
 
                                 Spacer(modifier = Modifier.height(16.dp))
 
-                                UpdateActionButtons(
-                                    isDownloading = false,
-                                    isReadyToInstall = false,
-                                    onPrimaryAction = {
-                                        onStartDownload(currentState.downloadUrl, currentState.version)
-                                    },
-                                    onDismiss = handleDismiss
-                                )
+                                DownloadUpdateButton {
+                                    onStartDownload(currentState.downloadUrl, currentState.version)
+                                }
                             }
                         }
 

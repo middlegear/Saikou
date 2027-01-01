@@ -354,7 +354,7 @@ fun downloadEpisode(
         selected.source, extractor.server.name, video.quality, index,
         episode.link, episode.extra, directory,
         extractor.stream(video), torrentHash = video.file.url.torrentInfoHash(),
-        torrentio = extractor is ani.saikou.parsers.anime.extractors.TorrentioExtractor,
+        torrentio = extractor.torrentSource,
         cover = media.cover, episodeTitle = episode.title, score = media.meanScore,
         banner = media.banner, shareLink = media.shareLink, totalEpisodes = media.anime?.totalEpisodes,
         releasing = media.status == "RELEASING", description = episode.desc,
@@ -371,6 +371,6 @@ fun downloadEpisode(
     if (existing?.state == "Queued") return null
     val sameStream = existing != null && !existing.ready && existing.source == item.source &&
         existing.server == item.server && existing.quality == item.quality && existing.index == index
-    val next = if (sameStream && existing != null) item.copy(id = existing.id, directory = existing.directory) else item
+    val next = if (sameStream) item.copy(id = existing.id, directory = existing.directory) else item
     return if (Downloads.enqueue(activity, next, existing)) null else "Download changed. Try again."
 }

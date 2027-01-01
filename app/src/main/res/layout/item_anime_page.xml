@@ -81,6 +81,7 @@
         <ProgressBar
             android:id="@+id/animeTrendingProgressBar"
             style="?android:attr/progressBarStyle"
+            android:indeterminateTint="?attr/colorPrimary"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
@@ -264,6 +265,7 @@
         <ProgressBar
             android:id="@+id/animeUpdatedProgressBar"
             style="?android:attr/progressBarStyle"
+            android:indeterminateTint="?attr/colorPrimary"
             android:layout_width="wrap_content"
             android:layout_height="48dp"
             android:layout_gravity="center" />
@@ -302,7 +304,10 @@
             android:text="@string/popular_anime"
             android:textSize="16sp" />
 
-        <androidx.appcompat.widget.SwitchCompat
+        <com.google.android.material.materialswitch.MaterialSwitch
+            app:trackTint="@color/include_list_track"
+            app:thumbTint="@color/include_list_thumb"
+            app:switchPadding="8dp"
             android:id="@+id/animeIncludeList"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

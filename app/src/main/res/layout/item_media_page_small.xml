@@ -26,7 +26,7 @@
         android:layout_height="match_parent"
         android:scaleType="fitXY"
         android:visibility="visible"
-        app:srcCompat="@drawable/linear_gradient_bg"
+        app:srcCompat="@drawable/media_banner_fade"
         tools:ignore="ContentDescription,ImageContrastCheck" />
 
     <LinearLayout

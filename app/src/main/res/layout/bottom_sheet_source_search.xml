@@ -9,6 +9,7 @@
     <ProgressBar
         android:id="@+id/mediaListProgressBar"
         style="?android:attr/progressBarStyle"
+        android:indeterminateTint="?attr/colorPrimary"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
@@ -68,6 +69,7 @@
         <ProgressBar
             android:id="@+id/searchProgress"
             style="?android:attr/progressBarStyle"
+            android:indeterminateTint="?attr/colorPrimary"
             android:layout_width="match_parent"
             android:layout_height="48dp"
             android:layout_gravity="bottom"

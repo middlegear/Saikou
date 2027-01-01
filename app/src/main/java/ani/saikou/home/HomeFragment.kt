@@ -1,6 +1,5 @@
 package ani.saikou.home
 
-import android.animation.ObjectAnimator
 import android.content.Intent
 import android.graphics.drawable.Animatable
 import android.os.Build
@@ -9,7 +8,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.LayoutAnimationController
-import androidx.core.content.ContextCompat
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
@@ -29,13 +27,13 @@ import ani.saikou.databinding.FragmentHomeBinding
 import ani.saikou.loadData
 import ani.saikou.loadImage
 import ani.saikou.media.Media
-import ani.saikou.media.MediaAdaptor
+import ani.saikou.media.components.MediaAdaptor
 import ani.saikou.media.user.ListActivity
 import ani.saikou.navBarHeight
 import ani.saikou.setSafeOnClickListener
 import ani.saikou.setSlideIn
 import ani.saikou.setSlideUp
-import ani.saikou.settings.SettingsDialogFragment
+import ani.saikou.settings.main.SettingsDialogFragment
 import ani.saikou.settings.UserInterfaceSettings
 import ani.saikou.snackString
 import ani.saikou.statusBarHeight
@@ -165,6 +163,13 @@ class HomeFragment : Fragment() {
         return binding.root
     }
 
+    private var animateBanner = false
+
+    override fun onPause() {
+        binding.homeUserBg.pause()
+        super.onPause()
+    }
+
     override fun onDestroyView() {
         super.onDestroyView()
         _binding = null
@@ -172,32 +177,32 @@ class HomeFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        val scope = lifecycleScope
+        val scope = viewLifecycleOwner.lifecycleScope
         var uiSettings = loadData<UserInterfaceSettings>("ui_settings") ?: UserInterfaceSettings()
+        animateBanner = uiSettings.bannerAnimations
         currentHomeLayoutShow = uiSettings.homeLayoutShow.toList()
 
         fun loadHeaderUI() {
             if (activity != null && _binding != null) {
-                lifecycleScope.launch(Dispatchers.Main) {
+                scope.launch(Dispatchers.Main.immediate) {
                     binding.homeUserName.text = Anilist.username
                     binding.homeUserEpisodesWatched.text = Anilist.episodesWatched.toString()
                     binding.homeUserChaptersRead.text = Anilist.chapterRead.toString()
                     binding.homeUserAvatar.loadImage(Anilist.avatar)
-                    if (!uiSettings.bannerAnimations) binding.homeUserBg.pause()
                     binding.homeUserBg.loadImage(Anilist.bg)
+                    animateBanner = uiSettings.bannerAnimations
+                    if (animateBanner && isResumed) binding.homeUserBg.resume() else binding.homeUserBg.pause()
                     binding.homeUserDataProgressBar.visibility = View.GONE
 
                     binding.homeAnimeList.setOnClickListener {
-                        ContextCompat.startActivity(
-                            requireActivity(), Intent(requireActivity(), ListActivity::class.java)
+                        requireActivity().startActivity(Intent(requireActivity(), ListActivity::class.java)
                                 .putExtra("anime", true)
                                 .putExtra("userId", Anilist.userid)
                                 .putExtra("username", Anilist.username), null
                         )
                     }
                     binding.homeMangaList.setOnClickListener {
-                        ContextCompat.startActivity(
-                            requireActivity(), Intent(requireActivity(), ListActivity::class.java)
+                        requireActivity().startActivity(Intent(requireActivity(), ListActivity::class.java)
                                 .putExtra("anime", false)
                                 .putExtra("userId", Anilist.userid)
                                 .putExtra("username", Anilist.username), null
@@ -227,23 +232,21 @@ class HomeFragment : Fragment() {
         binding.homeTopContainer.updatePadding(top = statusBarHeight)
 
         var reached = false
-        val duration = (uiSettings.animationSpeed * 200).toLong()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            binding.homeScroll.setOnScrollChangeListener { _, _, _, _, _ ->
-                if (!binding.homeScroll.canScrollVertically(1)) {
-                    reached = true
-                    bottomBar.animate().translationZ(0f).setDuration(duration).start()
-                    ObjectAnimator.ofFloat(bottomBar, "elevation", 4f, 0f).setDuration(duration)
-                        .start()
-                } else {
-                    if (reached) {
-                        bottomBar.animate().translationZ(12f).setDuration(duration).start()
-                        ObjectAnimator.ofFloat(bottomBar, "elevation", 0f, 4f).setDuration(duration)
-                            .start()
-                    }
+        val duration = if (uiSettings.layoutAnimations) (uiSettings.animationSpeed * 200).toLong() else 0L
+        val raisedZ = bottomBar.z
+        binding.homeScroll.setOnScrollChangeListener(
+            androidx.core.widget.NestedScrollView.OnScrollChangeListener { scroll, _, y, _, oldY ->
+                val atEnd = !scroll.canScrollVertically(1)
+                if (reached != atEnd) {
+                    reached = atEnd
+                    bottomBar.animate().z(if (atEnd) 0f else raisedZ).setDuration(duration).start()
+                }
+                val edge = binding.homeUserBg.bottom
+                if (animateBanner && isResumed && (y < edge) != (oldY < edge)) {
+                    if (y < edge) binding.homeUserBg.resume() else binding.homeUserBg.pause()
                 }
             }
-        }
+        )
         var height = statusBarHeight
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val displayCutout = activity?.window?.decorView?.rootWindowInsets?.displayCutout
@@ -257,10 +260,13 @@ class HomeFragment : Fragment() {
                 )
             }
         }
+        binding.homeRefresh.setColorSchemeResources(ani.saikou.R.color.violet_400)
         binding.homeRefresh.setSlingshotDistance(height + 128)
         binding.homeRefresh.setProgressViewEndTarget(false, height + 128)
+        var spinnerUntil = 0L
         binding.homeRefresh.setOnRefreshListener {
             val refresh = Refresh.activity[1] ?: return@setOnRefreshListener
+            spinnerUntil = android.os.SystemClock.uptimeMillis() + 650L
             Anilist.logSwipe("Home")
             refresh.postValue(true)
         }
@@ -283,7 +289,7 @@ class HomeFragment : Fragment() {
         applyInitialLayoutStructure(sections, uiSettings)
         sections.forEach { s ->
             initRecyclerViewObserver(
-                s.mode, s.container, s.recyclerView, s.progress, s.empty, s.title, uiSettings
+                s.mode, s.recyclerView, s.progress, s.empty, s.title, uiSettings
             )
         }
 
@@ -299,8 +305,6 @@ class HomeFragment : Fragment() {
         binding.homePlannedMangaBrowseButton.setOnClickListener {
             (activity as? MainActivity)?.navigateToTab(2)
         }
-
-        binding.homeUserAvatarContainer.startAnimation(setSlideUp(uiSettings))
 
         model.empty.observe(viewLifecycleOwner) {
             binding.homeSaikouContainer.visibility = if (it == true) View.VISIBLE else View.GONE
@@ -352,8 +356,10 @@ class HomeFragment : Fragment() {
                             binding.homeUserDataProgressBar.visibility = View.GONE
                         }
                     } finally {
-                        live.postValue(false)
-                        _binding?.homeRefresh?.isRefreshing = false
+                        live.value = false
+                        val remaining = spinnerUntil - android.os.SystemClock.uptimeMillis()
+                        if (remaining > 0) delay(remaining)
+                        if (live.value != true) _binding?.homeRefresh?.isRefreshing = false
                     }
                 }
             }
@@ -384,7 +390,6 @@ class HomeFragment : Fragment() {
 
     private fun initRecyclerViewObserver(
         mode: LiveData<ArrayList<Media>>,
-        container: View,
         recyclerView: RecyclerView,
         progress: View,
         empty: View,
@@ -393,36 +398,28 @@ class HomeFragment : Fragment() {
     ) {
 
         mode.observe(viewLifecycleOwner) { items ->
-            if (items != null) {
-                lifecycleScope.launch {
-
-                    withContext(Dispatchers.Main) {
-                        if (items.isNotEmpty()) {
-                            recyclerView.adapter = MediaAdaptor(0, items, requireActivity())
-                            recyclerView.layoutManager = LinearLayoutManager(
-                                requireContext(),
-                                LinearLayoutManager.HORIZONTAL,
-                                false
-                            )
-                            recyclerView.visibility = View.VISIBLE
-                            empty.visibility = View.GONE
-                            recyclerView.layoutAnimation =
-                                LayoutAnimationController(setSlideIn(uiSettings), 0.25f)
-                        } else {
-                            recyclerView.visibility = View.GONE
-                            empty.visibility = View.VISIBLE
-                        }
-                        title.visibility = View.VISIBLE
-                        title.startAnimation(setSlideUp(uiSettings))
-                        progress.visibility = View.GONE
-                    }
+            if (items == null) return@observe
+            val hasItems = items.isNotEmpty()
+            if (hasItems) {
+                if (recyclerView.layoutManager == null) {
+                    recyclerView.layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
                 }
+                val adapter = recyclerView.adapter as? MediaAdaptor
+                if (adapter == null) {
+                    recyclerView.adapter = MediaAdaptor(0, items, requireActivity(), uiSettings = uiSettings)
+                } else adapter.updateShelf(items)
             }
+            recyclerView.visibility = if (hasItems) View.VISIBLE else View.GONE
+            empty.visibility = if (hasItems) View.GONE else View.VISIBLE
+            if (title.visibility != View.VISIBLE) title.startAnimation(setSlideUp(uiSettings))
+            title.visibility = View.VISIBLE
+            progress.visibility = View.GONE
         }
     }
 
     override fun onResume() {
         super.onResume()
+        if (animateBanner && binding.homeScroll.scrollY <= binding.homeUserBg.bottom) binding.homeUserBg.resume()
         if (!model.loaded) {
             Refresh.activity[1]!!.postValue(true)
         } else {
@@ -451,7 +448,7 @@ class HomeFragment : Fragment() {
 
         applyInitialLayoutStructure(sections, uiSettings)
 
-        lifecycleScope.launch(Dispatchers.IO) {
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
             val fetchJobs = sections.mapNotNull { s ->
                 val isNowEnabled = uiSettings.homeLayoutShow.getOrElse(s.index) { false }
                 val wasEnabled = previousLayout?.getOrElse(s.index) { false } ?: false

@@ -7,11 +7,7 @@
     android:paddingLeft="0dp"
     android:paddingRight="0dp">
 
-    <item
-        android:gravity="end|fill_vertical"
-        android:width="48dp"
-        android:drawable="@drawable/control_background_40dp"
-        tools:ignore="UnusedAttribute" />
+    <item android:drawable="@drawable/round_corner" />
 
     <item
         android:drawable="@drawable/ic_round_collections_bookmark_24"

@@ -8,7 +8,7 @@
     android:layout_margin="8dp"
     android:backgroundTintMode="src_atop"
     android:longClickable="true"
-    app:cardBackgroundColor="@color/nav_bg"
+    app:cardBackgroundColor="?attr/colorSurfaceContainer"
     app:cardCornerRadius="16dp">
 
     <View
@@ -35,11 +35,12 @@
             <androidx.cardview.widget.CardView
                 android:layout_width="wrap_content"
                 android:layout_height="match_parent"
-                app:cardBackgroundColor="#000000"
+                app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
                 app:cardCornerRadius="16dp">
 
                 <ProgressBar
                     style="?android:attr/progressBarStyle"
+                    android:indeterminateTint="?attr/colorPrimary"
                     android:layout_width="32dp"
                     android:layout_height="32dp"
                     android:layout_gravity="center"
@@ -58,7 +59,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="-10dp"
                     android:layout_marginTop="-18dp"
-                    app:cardBackgroundColor="@color/bg_opp"
+                    app:cardBackgroundColor="?attr/colorPrimary"
                     app:cardCornerRadius="16dp">
 
                     <TextView
@@ -70,7 +71,7 @@
                         android:layout_marginTop="19dp"
                         android:layout_marginEnd="8dp"
                         android:fontFamily="@font/poppins_bold"
-                        android:textColor="@color/bg"
+                        android:textColor="?attr/colorOnPrimary"
                         android:textSize="20sp"
                         tools:text="12" />
                 </androidx.cardview.widget.CardView>
@@ -83,7 +84,7 @@
                     android:layout_marginEnd="-8dp"
                     android:layout_marginBottom="-8dp"
                     android:visibility="gone"
-                    app:cardBackgroundColor="@color/bg_opp"
+                    app:cardBackgroundColor="?attr/colorPrimary"
                     app:cardCornerRadius="16dp"
                     app:cardElevation="0dp">
 
@@ -104,7 +105,7 @@
                             android:layout_marginEnd="4dp"
                             android:visibility="gone"
                             app:srcCompat="@drawable/baseline_closed_caption_24"
-                            app:tint="@color/bg"
+                            app:tint="?attr/colorOnPrimary"
                             tools:ignore="ContentDescription" />
 
                         <ImageView
@@ -113,7 +114,7 @@
                             android:layout_height="16dp"
                             android:visibility="gone"
                             app:srcCompat="@drawable/baseline_mic_24"
-                            app:tint="@color/bg"
+                            app:tint="?attr/colorOnPrimary"
                             tools:ignore="ContentDescription" />
 
                     </LinearLayout>
@@ -133,7 +134,7 @@
                         android:layout_width="0dp"
                         android:layout_height="2dp"
                         android:layout_weight="0"
-                        android:background="@color/pink_500" />
+                        android:background="?attr/colorPrimary" />
 
                     <View
                         android:id="@+id/itemEpisodeProgressEmpty"
@@ -167,6 +168,7 @@
 
                 <TextView
                     android:id="@+id/itemEpisodeTitle"
+                    android:textColor="?attr/colorOnSurface"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:ellipsize="marquee"
@@ -181,6 +183,7 @@
 
         <TextView
             android:id="@+id/itemEpisodeDesc"
+            android:textColor="?attr/colorOnSurface"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:alpha="0.58"
@@ -198,7 +201,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:alpha="0.33"
-        android:background="@color/bg"
+        android:background="?attr/colorSurface"
         android:visibility="gone" />
 
     <ImageView

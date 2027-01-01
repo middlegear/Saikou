@@ -9,6 +9,7 @@ import android.graphics.drawable.Animatable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import ani.saikou.settings.appearance.MaterialPalette
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -25,6 +26,7 @@ import androidx.core.animation.doOnEnd
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.view.doOnAttach
+import androidx.core.view.doOnPreDraw
 import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
@@ -32,16 +34,19 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.viewpager2.adapter.FragmentStateAdapter
+import androidx.recyclerview.widget.RecyclerView
+import androidx.cardview.widget.CardView
+import ani.saikou.media.components.MediaAdaptor
 import ani.saikou.connections.anilist.Anilist
 import ani.saikou.connections.anilist.AnilistHomeViewModel
 import ani.saikou.databinding.ActivityMainBinding
 import ani.saikou.databinding.SplashScreenBinding
-import ani.saikou.home.AnimeFragment
 import ani.saikou.home.HomeFragment
-import ani.saikou.home.LoginFragment
-import ani.saikou.home.MangaFragment
-import ani.saikou.home.NoInternet
-import ani.saikou.media.MediaDetailsActivity
+import ani.saikou.home.browse.AnimeFragment
+import ani.saikou.home.browse.MangaFragment
+import ani.saikou.home.login.LoginFragment
+import ani.saikou.home.offline.NoInternet
+import ani.saikou.media.details.MediaDetailsActivity
 import ani.saikou.others.CustomBottomDialog
 import ani.saikou.settings.UserInterfaceSettings
 import ani.saikou.subcriptions.Subscription.Companion.startSubscription
@@ -51,16 +56,28 @@ import ani.saikou.updater.UpdateState
 import io.noties.markwon.Markwon
 import io.noties.markwon.SoftBreakAddsNewLinePlugin
 import java.io.Serializable
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nl.joery.animatedbottombar.AnimatedBottomBar
-import kotlin.time.Duration.Companion.milliseconds
 
 class MainActivity : AppCompatActivity() {
+    companion object {
+        const val EXTRA_OPEN_HOME = "ani.saikou.OPEN_HOME"
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_HOME, false)) setIntent(intent)
+    }
+
     private lateinit var binding: ActivityMainBinding
+    internal var splashCoveringCards = false
+        private set
+    private var cardEntrancePending = true
     private var load = false
     private var uiSettings = UserInterfaceSettings()
 
@@ -76,6 +93,13 @@ class MainActivity : AppCompatActivity() {
             startSubscription(force = true)
         }
         showBatteryPromptIfReady()
+    }
+
+    private val initialPalette = MaterialPalette.current
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("active_tab", selectedOption)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -107,6 +131,7 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             val splash = SplashScreenBinding.inflate(layoutInflater)
             binding.root.addView(splash.root)
+            beginSplashExit()
             (splash.splashImage.drawable as Animatable).start()
             lifecycleScope.launch {
                 delay(2000.milliseconds)
@@ -118,12 +143,16 @@ class MainActivity : AppCompatActivity() {
                 ).apply {
                     interpolator = AnticipateInterpolator()
                     duration = 200L
-                    doOnEnd { binding.root.removeView(splash.root) }
+                    doOnEnd {
+                        binding.root.removeView(splash.root)
+                        finishSplashExit()
+                    }
                     start()
                 }
             }
         } else {
             splashScreen.setOnExitAnimationListener { splashScreenView ->
+                beginSplashExit()
                 ObjectAnimator.ofFloat(
                     splashScreenView,
                     View.TRANSLATION_Y,
@@ -132,14 +161,18 @@ class MainActivity : AppCompatActivity() {
                 ).apply {
                     interpolator = AnticipateInterpolator()
                     duration = 200L
-                    doOnEnd { splashScreenView.remove() }
+                    doOnEnd {
+                        splashScreenView.remove()
+                        finishSplashExit()
+                    }
                     start()
                 }
             }
         }
 
         uiSettings = loadData("ui_settings") ?: uiSettings
-        selectedOption = uiSettings.defaultStartUpTab
+        selectedOption = if (intent.getBooleanExtra(EXTRA_OPEN_HOME, false)) 1
+            else savedInstanceState?.getInt("active_tab", uiSettings.defaultStartUpTab) ?: uiSettings.defaultStartUpTab
         lastAppliedStartTab = uiSettings.defaultStartUpTab
 
         binding.root.doOnAttach {
@@ -162,6 +195,15 @@ class MainActivity : AppCompatActivity() {
 
             val mainViewPager = binding.viewpager
             mainViewPager.isUserInputEnabled = false
+            supportFragmentManager.registerFragmentLifecycleCallbacks(
+                object : FragmentManager.FragmentLifecycleCallbacks() {
+                    override fun onFragmentResumed(fm: FragmentManager, f: Fragment) {
+                        if (f is AnimeFragment || f is MangaFragment || f is HomeFragment) {
+                            scheduleCardEntrances(f)
+                        }
+                    }
+                }, false
+            )
             mainViewPager.adapter = ViewPagerAdapter(supportFragmentManager, lifecycle)
             mainViewPager.setPageTransformer(ZoomOutPageTransformer(uiSettings))
 
@@ -173,10 +215,7 @@ class MainActivity : AppCompatActivity() {
                     newTab: AnimatedBottomBar.Tab
                 ) {
                     navbar.animate().translationZ(12f).setDuration(200).start()
-                    selectedOption = newIndex
-                    if (mainViewPager.currentItem != newIndex) {
-                        mainViewPager.setCurrentItem(newIndex, false)
-                    }
+                    showTab(newIndex)
                 }
             })
 
@@ -341,9 +380,24 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (initialPalette != MaterialPalette.current) {
+            recreate()
+            return
+        }
         if (!::binding.isInitialized) return
 
+        if (intent.getBooleanExtra(EXTRA_OPEN_HOME, false) && binding.viewpager.adapter != null) {
+            intent.removeExtra(EXTRA_OPEN_HOME)
+            navigateToTab(1)
+            return
+        }
+
         val freshSettings = loadData<UserInterfaceSettings>("ui_settings") ?: return
+        if (freshSettings.layoutAnimations != uiSettings.layoutAnimations ||
+            freshSettings.animationSpeed != uiSettings.animationSpeed
+        ) {
+            binding.viewpager.setPageTransformer(ZoomOutPageTransformer(freshSettings))
+        }
         uiSettings = freshSettings
 
         if (freshSettings.defaultStartUpTab != lastAppliedStartTab) {
@@ -353,13 +407,72 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun navigateToTab(index: Int) {
-        selectedOption = index
         if (binding.navbar.selectedIndex != index) {
             binding.navbar.selectTabAt(index)
         }
-        if (binding.viewpager.currentItem != index) {
-            binding.viewpager.setCurrentItem(index, false)
+        showTab(index)
+    }
+
+    private fun beginSplashExit() {
+        // Keep the pager attached and laid out so cache reads and binding can run immediately.
+        splashCoveringCards = true
+        cardEntrancePending = true
+        binding.viewpager.alpha = 0f
+    }
+
+    private fun finishSplashExit() {
+        if (!splashCoveringCards || isDestroyed) return
+        splashCoveringCards = false
+        val pager = binding.viewpager
+        pager.alpha = 1f
+        // The startup tab can already be selected without ever causing a page change.
+        supportFragmentManager.fragments.firstOrNull {
+            it.isResumed && (it is AnimeFragment || it is MangaFragment || it is HomeFragment)
+        }?.let(::scheduleCardEntrances)
+    }
+
+    private fun showTab(index: Int) {
+        selectedOption = index
+        val pager = binding.viewpager
+        if (pager.currentItem == index) return
+        cardEntrancePending = true
+        pager.setCurrentItem(index, false)
+    }
+
+    private fun scheduleCardEntrances(fragment: Fragment) {
+        if (splashCoveringCards || !cardEntrancePending) return
+        val page = fragment.view ?: return
+        // A cold tab's fragment may not exist yet when the pager changes its current index.
+        page.doOnPreDraw {
+            if (splashCoveringCards || !fragment.isResumed || !cardEntrancePending) return@doOnPreDraw
+            cardEntrancePending = false
+            if (!uiSettings.layoutAnimations ||
+                uiSettings.animationSpeed <= 0f || !android.animation.ValueAnimator.areAnimatorsEnabled()
+            ) return@doOnPreDraw
+            replayCardEntrances(page)
         }
+        page.invalidate()
+    }
+
+    private fun replayCardEntrances(page: View) {
+        val bounds = android.graphics.Rect()
+        var order = 0
+        fun visit(view: View) {
+            if (view.visibility != View.VISIBLE) return
+            val parent = view.parent as? RecyclerView
+            if (view is CardView || parent?.getChildViewHolder(view)?.bindingAdapter is MediaAdaptor) {
+                if (view.getGlobalVisibleRect(bounds)) {
+                    setAnimation(view, uiSettings, duration = 260)
+                    view.animation?.startOffset = (order.coerceAtMost(8) * 24 * uiSettings.animationSpeed).toLong()
+                    order++
+                }
+                return
+            }
+            if (view is ViewGroup) {
+                for (i in 0 until view.childCount) visit(view.getChildAt(i))
+            }
+        }
+        visit(page)
     }
 
     private class ViewPagerAdapter(fragmentManager: FragmentManager, lifecycle: Lifecycle) :

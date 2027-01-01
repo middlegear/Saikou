@@ -1,8 +1,22 @@
 package ani.saikou.compose
 
+import ani.saikou.setLegacyBarColors
+
 
 
 import android.app.Activity
+import android.os.Build
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalContext
+import ani.saikou.settings.appearance.MaterialPalette
+import ani.saikou.settings.appearance.Accent
+import androidx.compose.ui.graphics.Color
+import androidx.core.content.ContextCompat
+import com.google.android.material.color.DynamicColors
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -21,6 +35,8 @@ import ani.saikou.R
 import ani.saikou.loadData
 
 import ani.saikou.settings.UserInterfaceSettings
+
+internal val LocalCustomPalette = staticCompositionLocalOf { false }
 
 private val SaikouLightScheme = lightColorScheme(
     primary = primaryLight,
@@ -149,7 +165,7 @@ fun SaikouTheme(
 
 
     val isDark = forceDarkTheme ?: run {
-        val uiSettings: UserInterfaceSettings? = loadData("ui_settings", toast = false)
+        val uiSettings = remember { loadData<UserInterfaceSettings>("ui_settings", toast = false) }
         when (uiSettings?.darkMode) {
             true -> true
             false -> false
@@ -157,15 +173,40 @@ fun SaikouTheme(
         }
     }
 
-    val colorScheme = if (isDark) SaikouDarkScheme else SaikouLightScheme
+    val context = LocalContext.current
+    val palette = MaterialPalette.current
+    val material = palette.material
+    val custom = material || palette.accent != Accent.Pink || (isDark && !palette.amoled)
+    val colorScheme = remember(context, palette, isDark) {
+        val base = when {
+            !material -> if (isDark) SaikouDarkScheme else SaikouLightScheme
+            Build.VERSION.SDK_INT >= 31 && DynamicColors.isDynamicColorAvailable() ->
+                if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            isDark -> darkColorScheme()
+            else -> lightColorScheme()
+        }
+        val accented = if (material || palette.accent == Accent.Pink) base else {
+            val primary = Color(ContextCompat.getColor(context, palette.accent.color))
+            base.copy(primary = primary, primaryContainer = primary,
+                onPrimary = if (isDark) Color.Black else Color.White,
+                onPrimaryContainer = if (isDark) Color.Black else Color.White)
+        }
+        if (!isDark) accented else {
+            val background = when {
+                palette.amoled -> Color.Black
+                material -> accented.background
+                else -> Color(0xFF121212)
+            }
+            accented.copy(background = background, surface = background)
+        }
+    }
     val view = LocalView.current
 
     if (!view.isInEditMode && view.context is Activity) {
         val window = (view.context as Activity).window
 
         SideEffect {
-            window.statusBarColor = android.graphics.Color.TRANSPARENT
-            window.navigationBarColor = android.graphics.Color.TRANSPARENT
+            window.setLegacyBarColors(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
 
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = !isDark
@@ -174,9 +215,11 @@ fun SaikouTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = AppTypography,
-        content = content
-    )
+    CompositionLocalProvider(LocalCustomPalette provides custom) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = AppTypography,
+            content = content
+        )
+    }
 }

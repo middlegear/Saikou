@@ -2,7 +2,6 @@ plugins {
     id 'com.android.application'
     id 'com.google.gms.google-services'
     id 'com.google.firebase.crashlytics'
-    id 'org.jetbrains.kotlin.android'
     id 'org.jetbrains.kotlin.plugin.serialization'
     id 'org.jetbrains.kotlin.plugin.compose'
     id 'com.google.devtools.ksp'
@@ -21,7 +20,7 @@ if (discordId && !(discordId ==~ /[1-9][0-9]{16,19}/)) {
 }
 
 android {
-    namespace 'ani.saikou'
+    namespace = 'ani.saikou'
     compileSdk 37
 
     defaultConfig {
@@ -32,7 +31,7 @@ android {
         minSdk 26
         targetSdk 37
         versionCode((System.currentTimeMillis() / 60000).toInteger())
-        versionName "1.5.1"
+        versionName "1.6.0"
 
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a'
@@ -63,7 +62,7 @@ android {
             buildConfigField "String", "SERVER_URL", "\"${project.findProperty('HOST_URL') ?: ""}\""
             buildConfigField "long", "BUILD_TIME", "${System.currentTimeMillis()}L"
 
-            signingConfig signingConfigs.debug
+            signingConfig = signingConfigs.debug
         }
         release {
             debuggable false
@@ -75,17 +74,21 @@ android {
     }
 
     buildFeatures {
-        viewBinding true
-        buildConfig true
-        compose true
+        viewBinding = true
+        buildConfig = true
+        compose = true
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = '17'
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        // Keep native playback symbols available for debugging, even without a local NDK.
+        variant.packaging.jniLibs.keepDebugSymbols.add("**/*.so")
     }
 }
 
@@ -97,7 +100,6 @@ dependencies {
     implementation 'androidx.fragment:fragment-ktx:1.9.1'
     implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.2.0'
     implementation 'androidx.legacy:legacy-support-v4:1.0.0'
-    implementation 'androidx.multidex:multidex:2.0.1'
     implementation 'androidx.work:work-runtime-ktx:2.9.1'
 
     implementation 'com.squareup.okhttp3:okhttp:5.5.1'
@@ -164,7 +166,6 @@ dependencies {
     implementation 'androidx.compose.ui:ui-tooling-preview'
     debugImplementation 'androidx.compose.ui:ui-tooling'
     implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7'
-    debugImplementation 'androidx.compose.ui:ui-test-manifest'
     implementation "com.github.abdallahmehiz:seeker:2.0.1"
 
     // Kotlin Collections & Markdown

@@ -2,14 +2,24 @@ package ani.saikou.settings.anime
 
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.runtime.*
-import ani.saikou.R
-import ani.saikou.settings.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.runtime.*
+import ani.saikou.R
 import ani.saikou.loadData
-import ani.saikou.saveData
 import ani.saikou.parsers.AnimeSources
+import ani.saikou.parsers.BaseSources
+import ani.saikou.saveData
+import ani.saikou.settings.*
+import ani.saikou.settings.components.ChoiceRow
+import ani.saikou.settings.components.Destination
+import ani.saikou.settings.components.LayoutRow
+import ani.saikou.settings.components.SettingsGroup
+import ani.saikou.settings.components.SettingsToggle
+import ani.saikou.settings.components.openSettingsPage
+import ani.saikou.settings.components.readUI
+import ani.saikou.settings.components.settingsPage
+import ani.saikou.settings.components.updateUI
 import ani.saikou.settings.player.PlayerSettingsActivity
 import ani.saikou.torrserver.TorrServerActivity
 
@@ -19,12 +29,13 @@ class AnimeSettingsActivity : AppCompatActivity() {
         val key = "settings_def_anime_source"
         settingsPage(R.string.anime, R.drawable.ic_round_movie_filter_24) {
             var ui by remember { mutableStateOf(readUI()) }
-            val sources = AnimeSources.names
-            var source by remember { mutableIntStateOf(loadData<Int>(key, this, false) ?: 0) }
+            val sources = AnimeSources.list
+            var source by remember { mutableIntStateOf(loadData<Int>(key, this, false) ?: sources.firstOrNull()?.sourceId ?: BaseSources.NONE) }
             SettingsGroup(R.string.settings_defaults) {
-                ChoiceRow(R.string.default_source, sources, source) {
-                    source = it
-                    saveData(key, it, this)
+                ChoiceRow(R.string.default_source, listOf(getString(R.string.none)) + sources.map { it.name },
+                    sources.indexOfFirst { it.sourceId == source } + 1) {
+                    source = sources.getOrNull(it - 1)?.sourceId ?: BaseSources.NONE
+                    saveData(key, source, this)
                 }
                 SettingsToggle(R.string.settings_youtube, ui.showYtButton) { checked ->
                     ui = updateUI { showYtButton = checked }

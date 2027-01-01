@@ -2,14 +2,18 @@ package ani.saikou.settings.notifications
 
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.runtime.*
-import ani.saikou.R
-import ani.saikou.settings.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Notifications
-import ani.saikou.subcriptions.Notifications
+import androidx.compose.runtime.*
+import ani.saikou.R
 import ani.saikou.loadData
 import ani.saikou.saveData
+import ani.saikou.settings.*
+import ani.saikou.settings.components.Destination
+import ani.saikou.settings.components.SettingsGroup
+import ani.saikou.settings.components.SettingsToggle
+import ani.saikou.settings.components.settingsPage
+import ani.saikou.subcriptions.Notifications
 
 class NotificationSettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

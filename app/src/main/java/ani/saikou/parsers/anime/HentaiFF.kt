@@ -61,7 +61,7 @@ open class HentaiFF : AnimeParser() {
         setUserText("Searching can take a while...")
         return client.get("${hostUrl}/?s=$query", timeout = 30).document.body()
             .select(".bs>.bsx>a").map {
-                val link = it.attr("href").toString()
+                val link = it.attr("href")
                 val title = it.attr("title")
                 val cover = it.select("img").attr("src")
                 ShowResponse(title, link, cover)

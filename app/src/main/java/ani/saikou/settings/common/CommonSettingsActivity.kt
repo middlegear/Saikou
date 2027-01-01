@@ -2,14 +2,24 @@ package ani.saikou.settings.common
 
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.runtime.*
-import ani.saikou.R
-import ani.saikou.settings.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.runtime.*
+import ani.saikou.R
 import ani.saikou.initializeNetwork
-import ani.saikou.saveData
 import ani.saikou.loadData
+import ani.saikou.saveData
+import ani.saikou.settings.*
+import ani.saikou.settings.appearance.UserInterfaceSettingsActivity
+import ani.saikou.settings.components.ChoiceRow
+import ani.saikou.settings.components.Destination
+import ani.saikou.settings.components.LayoutRow
+import ani.saikou.settings.components.SettingsGroup
+import ani.saikou.settings.components.SettingsToggle
+import ani.saikou.settings.components.openSettingsPage
+import ani.saikou.settings.components.readUI
+import ani.saikou.settings.components.settingsPage
+import ani.saikou.settings.components.updateUI
 
 class CommonSettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

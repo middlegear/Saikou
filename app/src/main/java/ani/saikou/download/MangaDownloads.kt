@@ -29,7 +29,7 @@ import kotlin.time.Duration.Companion.milliseconds
 fun downloadMangaChapter(activity: Activity, media: Media, ch: MangaChapter) {
     val sources = if (media.isAdult) HMangaSources else MangaSources
     val source = media.selected?.source ?: return
-    val name = sources.names.getOrNull(source) ?: return
+    val name = sources.list.firstOrNull { it.sourceId == source }?.name ?: return
     val item = Download(media.id, media.userPreferredName, media.isAdult, ch.number, source,
             name, null, 0, ch.link, null, File(activity.filesDir, "chapters").absolutePath,
             manga = true, country = media.countryOfOrigin, cover = media.cover, episodeTitle = ch.title,
@@ -121,7 +121,7 @@ internal suspend fun downloadChapter(context: Context, item: Download) {
     val sources = if (item.adult) HMangaSources else MangaSources
     val index = sources.names.indexOf(item.server)
     require(index >= 0)
-    val parser = sources[index]
+    val parser = sources[sources.list[index].sourceId]
     val link = requireNotNull(item.link)
     val pages = MangaRequests.run(item, Uri.parse(link).host ?: item.server) { parser.loadImages(link) }
     if (pages.isEmpty()) throw MangaDownloadError("Source returned no chapter pages")

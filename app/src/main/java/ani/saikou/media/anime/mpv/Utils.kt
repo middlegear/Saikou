@@ -158,8 +158,8 @@ object TrackParser {
 
                     val channelLayout = map["channel-layout"]?.asString()
                     val sampleRate = map["demux-samplerate"]?.asInt()?.toInt()
-                    val bitrate = map["demux-bitrate"]?.asInt()?.toLong()
-                        ?: map["codec-bitrate"]?.asInt()?.toLong()
+                    val bitrate = map["demux-bitrate"]?.asInt()
+                        ?: map["codec-bitrate"]?.asInt()
                     val codecProfile = map["codec-profile"]?.asString()
 
                     val langName = langCodeToName(lang) ?: map["title"]?.asString()?.takeIf { it.isNotBlank() } ?: run {
@@ -267,8 +267,8 @@ object TrackParser {
                     val width = map["demux-w"]?.asInt()?.toInt() ?: 0
                     val height = map["demux-h"]?.asInt()?.toInt() ?: 0
                     val fps = map["demux-fps"]?.asDouble()
-                    val bitrate = map["demux-bitrate"]?.asInt()?.toLong()
-                        ?: map["codec-bitrate"]?.asInt()?.toLong()
+                    val bitrate = map["demux-bitrate"]?.asInt()
+                        ?: map["codec-bitrate"]?.asInt()
                     val codecProfile = map["codec-profile"]?.asString()
 
                     val resolution = if (width > 0 && height > 0) "${width}x$height" else null

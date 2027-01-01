@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,11 +40,7 @@ import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
-fun CheckingForUpdatesSection(
-    modifier: Modifier = Modifier,
-    onCancelCheck: (() -> Unit)? = null,
-
-) {
+fun CheckingForUpdatesSection(modifier: Modifier = Modifier) {
 
     val dotCount by produceState(initialValue = 1) {
         while (true) {
@@ -117,23 +111,6 @@ fun CheckingForUpdatesSection(
                     )
                 }
             }
-
-
-            if (onCancelCheck != null) {
-                Spacer(modifier = Modifier.height(20.dp))
-                OutlinedButton(
-                    onClick = onCancelCheck,
-                    modifier = Modifier.fillMaxWidth(),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                ) {
-                    Text(
-                        text = "Cancel",
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
         }
     }
 }
@@ -143,9 +120,7 @@ fun CheckingForUpdatesSection(
 private fun CheckingForUpdatesSectionPreview() {
     SaikouTheme {
         Surface(modifier = Modifier.padding(16.dp)) {
-            CheckingForUpdatesSection(
-                onCancelCheck = {}
-            )
+            CheckingForUpdatesSection()
         }
     }
 }

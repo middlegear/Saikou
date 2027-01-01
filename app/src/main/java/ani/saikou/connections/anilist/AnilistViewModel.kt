@@ -249,76 +249,32 @@ class AnilistSearch : ViewModel() {
     var searched = false
     var notSet = true
     lateinit var searchResults: SearchResults
-    private val result: MutableLiveData<SearchResults?> = MutableLiveData(null)
+    var pendingSearch = false
 
-    @Volatile
-    var generation = 0
-
-    @Volatile
-    var loading = false
-
-    fun getSearch(): LiveData<SearchResults?> = result
-
-    private suspend fun fetch(r: SearchResults, page: Int): SearchResults? {
-        val enforcedFormat = if (r.type == "MANGA") "MANGA" else r.format
-        return Anilist.query.search(
-            type = r.type,
-            page = page,
-            perPage = r.perPage ?: 50,
-            search = r.search,
-            sort = r.sort,
-            genres = r.genres,
-            tags = r.tags,
-            format = enforcedFormat,
-            isAdult = r.isAdult,
-            onList = r.onList,
-            excludedGenres = r.excludedGenres,
-            excludedTags = r.excludedTags,
-            seasonYear = r.seasonYear,
-            season = r.season,
-        )
-    }
-
-    suspend fun loadSearch(r: SearchResults) = withContext(Dispatchers.IO) {
-        val gen = generation
+    suspend fun fetch(r: SearchResults, page: Int): SearchResults? = withContext(Dispatchers.IO) {
         try {
-            val res = fetch(r, 1)
-            if (gen == generation) result.postValue(res)
-        } catch (e: Exception) {
-            e.printStackTrace()
-            if (gen == generation) result.postValue(null)
+            val enforcedFormat = if (r.type == "MANGA") "MANGA" else r.format
+            Anilist.query.search(
+                type = r.type,
+                page = page,
+                perPage = r.perPage ?: 50,
+                search = r.search,
+                sort = r.sort,
+                genres = r.genres,
+                tags = r.tags,
+                format = enforcedFormat,
+                isAdult = r.isAdult,
+                onList = r.onList,
+                excludedGenres = r.excludedGenres,
+                excludedTags = r.excludedTags,
+                seasonYear = r.seasonYear,
+                season = r.season,
+            )
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            android.util.Log.w("AnilistSearch", "Search failed", error)
+            null
         }
     }
-
-    suspend fun loadNextPage(r: SearchResults) = withContext(Dispatchers.IO) {
-        val gen = generation
-        try {
-            val nextPage = r.page + 1
-            val res = fetch(r, nextPage)
-            res?.page = nextPage
-            if (gen == generation) result.postValue(res)
-        } catch (e: Exception) {
-            e.printStackTrace()
-            if (gen == generation) result.postValue(null)
-        }
-    }
-}
-class GenresViewModel : ViewModel() {
-    var genres: MutableMap<String, String>? = null
-    var done = false
-    var doneListener: (() -> Unit)? = null
-    suspend fun loadGenres(genre: ArrayList<String>, listener: (Pair<String, String>) -> Unit) =
-        withContext(Dispatchers.IO) {
-            if (genres == null) {
-                genres = mutableMapOf()
-                Anilist.query.getGenres(genre) {
-                    genres!![it.first] = it.second
-                    listener.invoke(it)
-                    if (genres!!.size == genre.size) {
-                        done = true
-                        doneListener?.invoke()
-                    }
-                }
-            }
-        }
 }

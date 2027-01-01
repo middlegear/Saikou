@@ -12,10 +12,11 @@ import kotlinx.coroutines.ensureActive
 abstract class WatchSources : BaseSources() {
 
     override operator fun get(i: Int): AnimeParser =
-        (list.getOrNull(i) ?: list.first()).get.value as AnimeParser
+        (list.firstOrNull { it.sourceId == i } ?: list.first()).get.value as AnimeParser
 
     suspend fun loadEpisodesFromMedia(i: Int, media: Media): MutableMap<String, Episode> {
 
+        if (!hasSource(i)) return mutableMapOf()
         currentCoroutineContext().ensureActive()
 
         val res = tryWithSuspend(post = false, snackbar = false) { get(i).autoSearch(media) }
@@ -79,10 +80,11 @@ abstract class WatchSources : BaseSources() {
 abstract class MangaReadSources : BaseSources() {
 
     override operator fun get(i: Int): MangaParser {
-        return (list.getOrNull(i) ?: list[0]).get.value as MangaParser
+        return (list.firstOrNull { it.sourceId == i } ?: list.first()).get.value as MangaParser
     }
 
     suspend fun loadChaptersFromMedia(i: Int, media: Media): MutableMap<String, MangaChapter> {
+        if (!hasSource(i)) return mutableMapOf()
         return tryWithSuspend(true) {
             val res = get(i).autoSearch(media) ?: return@tryWithSuspend mutableMapOf()
             loadChapters(i, res)
@@ -108,9 +110,17 @@ abstract class NovelReadSources : BaseSources() {
 }
 
 abstract class BaseSources {
+    companion object {
+        const val NONE = -1
+    }
+
+    fun hasSource(id: Int) = list.any { it.sourceId == id }
     abstract val list: List<Lazier<BaseParser>>
 
     val names: List<String> get() = list.map { it.name }
+
+    fun nameFor(id: Int): String = list.firstOrNull { it.sourceId == id }?.name
+        ?: ani.saikou.currContext()?.getString(ani.saikou.R.string.none) ?: "None"
 
     fun flushText() {
         list.forEach {

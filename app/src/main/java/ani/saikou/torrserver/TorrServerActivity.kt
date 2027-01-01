@@ -3,11 +3,17 @@ package ani.saikou.torrserver
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.*
-import ani.saikou.R
-import ani.saikou.settings.*
 import androidx.compose.ui.text.input.KeyboardType
+import ani.saikou.R
 import ani.saikou.loadData
 import ani.saikou.saveData
+import ani.saikou.settings.*
+import ani.saikou.settings.components.ChoiceRow
+import ani.saikou.settings.components.EditSetting
+import ani.saikou.settings.components.MultiChoiceRow
+import ani.saikou.settings.components.SettingsGroup
+import ani.saikou.settings.components.SettingsToggle
+import ani.saikou.settings.components.settingsPage
 import ani.saikou.torrserver.utils.*
 
 class TorrServerActivity : AppCompatActivity() {

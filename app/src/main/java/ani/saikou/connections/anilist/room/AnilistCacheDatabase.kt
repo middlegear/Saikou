@@ -40,7 +40,7 @@ abstract class AnilistCacheDatabase : RoomDatabase() {
                     AnilistCacheDatabase::class.java,
                     "anilist_cache.db"
                 )
-                    .fallbackToDestructiveMigration()
+                    .fallbackToDestructiveMigration(dropAllTables = false)
                     .build().also { INSTANCE = it }
             }
         }

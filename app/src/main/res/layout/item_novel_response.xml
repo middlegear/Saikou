@@ -32,6 +32,7 @@
 
                 <ProgressBar
                     style="?android:attr/progressBarStyle"
+                    android:indeterminateTint="?attr/colorPrimary"
                     android:layout_width="32dp"
                     android:layout_height="32dp"
                     android:layout_gravity="center"

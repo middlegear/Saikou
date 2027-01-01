@@ -405,7 +405,7 @@
     <!--    <string name="timestamp_proxy">Use Proxy for Timestamps</string>-->
     <string name="timestamp_provider">Use TheIntroDB for timestamps</string>
     <string name="timestamp_provider_desc">Use TheIntroDB.org for timestamps.</string>
-    <string name="check_app_updates">Check automatically</string>
+    <string name="download_update">Download update</string>
     <string name="release_channel">Updates</string>
     <string name="release_title">Saikou %1$s is available</string>
     <string name="release_message">Tap to see what’s new and update Saikou.</string>
@@ -856,7 +856,7 @@
     <string name="player_sheets_speed_slider_label">Speed</string>
     <string name="player_sheets_speed_make_default">Make default speed</string>
 
-    <string name="player_sheets_decoder_formatted">%s (%s)</string>
+    <string name="player_sheets_decoder_formatted">%1$s (%2$s)</string>
 
     <string name="numeric_chooser_value_too_big">Value too big</string>
     <string name="numeric_chooser_value_too_small">Value too small</string>
@@ -928,4 +928,13 @@
 
     <string name="p2p_service_active">P2P service is active</string>
     <string name="downloads_novels">Novels</string>
+    <string name="material_theme">Material You theme</string>
+    <string name="theme_colors">Colors</string>
+    <string name="theme_accent">Accent color</string>
+    <string name="theme_amoled">AMOLED black in dark mode</string>
+    <string name="theme_pink">Pink</string>
+    <string name="theme_blue">Blue</string>
+    <string name="theme_teal">Teal</string>
+    <string name="theme_purple">Purple</string>
+    <string name="theme_orange">Orange</string>
 </resources>

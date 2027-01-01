@@ -3,13 +3,6 @@ package ani.saikou.updater
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.*
-import ani.saikou.settings.SettingsToggle
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,7 +18,6 @@ import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import ani.saikou.compose.SaikouTheme
 import ani.saikou.updater.ui.AppUpdateContent
-
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -62,23 +54,12 @@ class UpdateActivity : AppCompatActivity() {
                 setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
                 setContent {
                     SaikouTheme {
-                        Surface(modifier = Modifier.fillMaxSize(), color = ani.saikou.settings.settingsBackground,
+                        Surface(modifier = Modifier.fillMaxSize(), color = ani.saikou.settings.components.settingsBackground,
                             contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onBackground) {
                             val state by AppUpdater.updateState.collectAsState()
 
-                            var automatic by remember {
-                                mutableStateOf(UpdateWorker.automatic(this@UpdateActivity))
-                            }
                             AppUpdateContent(
                                 verified = AppUpdater.verified,
-                                preferences = {
-                                    Box(Modifier.padding(horizontal = 18.dp, vertical = 8.dp).clip(RoundedCornerShape(22.dp))) {
-                                        SettingsToggle(ani.saikou.R.string.check_app_updates, automatic) {
-                                            automatic = it
-                                            UpdateWorker.setAutomatic(this@UpdateActivity, it)
-                                        }
-                                    }
-                                },
                                 state = state,
                                 onCheckForUpdates = {
                                     lifecycleScope.launch(Dispatchers.IO) {

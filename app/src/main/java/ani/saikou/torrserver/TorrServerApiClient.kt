@@ -278,12 +278,12 @@ class TorrServerApiClient(
                 override fun onResponse(call: Call, response: Response) {
                     response.use {
                         if (!it.isSuccessful) {
-                            val errorBody = it.body?.string() ?: "Unknown error"
+                            val errorBody = it.body.string()
                             continuation.resumeWithException(
                                 IOException("HTTP Error ${it.code}: $errorBody")
                             )
                         } else {
-                            val body = it.body?.string() ?: ""
+                            val body = it.body.string()
                             continuation.resume(body)
                         }
                     }

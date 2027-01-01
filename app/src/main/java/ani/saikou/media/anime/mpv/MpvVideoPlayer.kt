@@ -127,6 +127,7 @@ class MpvVideoPlayer(
     @Volatile private var isFileLoaded = false
     @Volatile private var preparingPlayback = false
     @Volatile private var playWhenReady = false
+    val playbackRequested: Boolean get() = playWhenReady
     private val startupTimeout = Runnable { finishStartup() }
     private var initialBufferingDone = false
     @Volatile private var pendingMediaState: PendingMediaState? = null

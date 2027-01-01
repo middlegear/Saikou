@@ -15,6 +15,8 @@ import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import android.util.Log
+import android.view.KeyEvent
+import androidx.core.content.IntentCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,63 +47,83 @@ class PlaybackService : Service() {
     private var focusRequest: AudioFocusRequest? = null
     private var hasAudioFocus = false
 
-    private var resumeOnFocusGain = false
-
-    private var pendingPauseJob: Job? = null
-    private val transientPauseDebounceMs = 250L
-
+    private var windowFocused = true
+    private var transientLoss = false
+    private var pausedByFocus = false
+    private var pendingPause: Job? = null
+    private var pendingResume: Job? = null
     private val duckedMpvVolume = 35
     private val normalMpvVolume = 100
 
-    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
-        when (focusChange) {
+    fun cancelFocusResume() {
+        pausedByFocus = false
+        pendingResume?.cancel()
+        pendingResume = null
+    }
+
+    private fun resetFocusChanges() {
+        cancelFocusResume()
+        pendingPause?.cancel()
+        pendingPause = null
+        transientLoss = false
+    }
+
+    fun setWindowFocused(focused: Boolean) {
+        if (windowFocused == focused) return
+        windowFocused = focused
+        reconcileFocus()
+    }
+
+    // Window and audio callbacks can arrive in either order while Android reroutes audio.
+    private fun reconcileFocus() {
+        if (!mediaSession.isActive) return
+        if (transientLoss || !windowFocused) {
+            pendingResume?.cancel()
+            pendingResume = null
+            if (pendingPause?.isActive == true || pausedByFocus) return
+            pendingPause = serviceScope.launch {
+                delay(250)
+                if (!player.playbackRequested || !mediaSession.isActive) return@launch
+                pausedByFocus = true
+                player.pause()
+                publishState(PlaybackStateCompat.STATE_PAUSED)
+            }
+        } else {
+            pendingPause?.cancel()
+            pendingPause = null
+            if (!pausedByFocus || pendingResume?.isActive == true) return
+            pendingResume = serviceScope.launch {
+                delay(450)
+                if (pausedByFocus && hasAudioFocus && mediaSession.isActive && windowFocused && !transientLoss) {
+                    pausedByFocus = false
+                    player.play()
+                }
+            }
+        }
+    }
+
+    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        if (!mediaSession.isActive) return@OnAudioFocusChangeListener
+        when (change) {
             AudioManager.AUDIOFOCUS_LOSS -> {
-                Log.d(TAG, "AUDIOFOCUS_LOSS ")
-                pendingPauseJob?.cancel()
-                pendingPauseJob = null
+                resetFocusChanges()
                 hasAudioFocus = false
-                resumeOnFocusGain = false
                 player.setVolume(normalMpvVolume)
                 player.pause()
                 publishState(PlaybackStateCompat.STATE_PAUSED)
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                Log.d(TAG, "AUDIOFOCUS_LOSS_TRANSIENT — debouncing for ${transientPauseDebounceMs}ms")
-
-                pendingPauseJob?.cancel()
-                val wasPlaying = player.isPlaying.value
-
-                pendingPauseJob = serviceScope.launch {
-                    delay(transientPauseDebounceMs)
-                    Log.d(TAG, "AUDIOFOCUS_LOSS_TRANSIENT — debounce elapsed, pausing")
-                    resumeOnFocusGain = wasPlaying
-                    player.pause()
-                    publishState(PlaybackStateCompat.STATE_PAUSED)
-                }
+                transientLoss = true
+                reconcileFocus()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                Log.d(TAG, "AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK — ducking mpv volume only")
-
-                pendingPauseJob?.cancel()
-                pendingPauseJob = null
-
                 player.setVolume(duckedMpvVolume)
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
-                Log.d(TAG, "AUDIOFOCUS_GAIN")
-
-                pendingPauseJob?.cancel()
-                pendingPauseJob = null
-
+                transientLoss = false
                 hasAudioFocus = true
-
                 player.setVolume(normalMpvVolume)
-
-                if (resumeOnFocusGain) {
-                    resumeOnFocusGain = false
-                    player.play()
-                    publishState(PlaybackStateCompat.STATE_PLAYING)
-                }
+                reconcileFocus()
             }
         }
     }
@@ -151,12 +173,10 @@ class PlaybackService : Service() {
     }
 
     private fun abandonAudioFocus() {
+        resetFocusChanges()
         if (!hasAudioFocus && focusRequest == null) return
-        pendingPauseJob?.cancel()
-        pendingPauseJob = null
         focusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
         hasAudioFocus = false
-        resumeOnFocusGain = false
         focusRequest = null
         if (::player.isInitialized) player.setVolume(normalMpvVolume)
     }
@@ -165,8 +185,7 @@ class PlaybackService : Service() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
                 Log.d(TAG, "ACTION_AUDIO_BECOMING_NOISY ")
-                pendingPauseJob?.cancel()
-                pendingPauseJob = null
+                resetFocusChanges()
                 player.pause()
                 publishState(PlaybackStateCompat.STATE_PAUSED)
             }
@@ -182,10 +201,6 @@ class PlaybackService : Service() {
 
         mediaSession = MediaSessionCompat(this, "SaikouSession").apply {
             setCallback(sessionCallback)
-            setFlags(
-                MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS or
-                        MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS
-            )
         }
 
         registerReceiver(becomingNoisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
@@ -208,11 +223,26 @@ class PlaybackService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     private val sessionCallback = object : MediaSessionCompat.Callback() {
+        private var lastToggleDown = Long.MIN_VALUE
+
+        override fun onMediaButtonEvent(mediaButtonEvent: Intent): Boolean {
+            val key = IntentCompat.getParcelableExtra(mediaButtonEvent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+            if (key != null && key.action == KeyEvent.ACTION_DOWN &&
+                (key.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || key.keyCode == KeyEvent.KEYCODE_HEADSETHOOK)
+            ) {
+                if (key.repeatCount > 0 || key.downTime == lastToggleDown) return true
+                lastToggleDown = key.downTime
+            }
+            return super.onMediaButtonEvent(mediaButtonEvent)
+        }
+
         override fun onPlay() {
             if (!mediaSession.isActive) {
                 Log.d(TAG, "Ignoring onPlay: session inactive")
                 return
             }
+            if (transientLoss || !windowFocused || player.playbackRequested) return
+            cancelFocusResume()
             player.play()
             publishState(PlaybackStateCompat.STATE_PLAYING)
             onRemoteControl?.invoke()
@@ -223,6 +253,8 @@ class PlaybackService : Service() {
                 Log.d(TAG, "Ignoring onPause: session inactive")
                 return
             }
+            cancelFocusResume()
+            if (!player.playbackRequested) return
             player.pause(showPausedScreen = true)
             publishState(PlaybackStateCompat.STATE_PAUSED)
             onRemoteControl?.invoke()
@@ -282,8 +314,6 @@ class PlaybackService : Service() {
     }
 
     fun teardown() {
-        pendingPauseJob?.cancel()
-        pendingPauseJob = null
         onNext = null
         onPrev = null
         onRemoteControl = null

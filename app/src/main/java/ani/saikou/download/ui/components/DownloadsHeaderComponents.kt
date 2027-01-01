@@ -22,14 +22,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.util.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import ani.saikou.R
 import ani.saikou.download.DownloadFilter
 import ani.saikou.download.MediaTypeTab
@@ -38,7 +38,7 @@ import kotlin.math.roundToInt
 
 internal val downloadCardColor: Color
     @Composable
-    get() = ani.saikou.settings.settingsCard
+    get() = ani.saikou.settings.components.settingsCard
 
 internal val downloadMutedTextColor: Color
     @Composable
@@ -69,8 +69,8 @@ internal fun DownloadsBack(
 @Composable
 fun DownloadsTopBar(onBackClick: () -> Unit, inset: androidx.compose.ui.unit.Dp) {
     Column {
-        ani.saikou.settings.SettingsHeader(R.string.downloads, onBackClick, inset) {
-            ani.saikou.settings.SettingsPageIcon(R.drawable.ic_round_download_24)
+        ani.saikou.settings.components.SettingsHeader(R.string.downloads, onBackClick, inset) {
+            ani.saikou.settings.components.SettingsPageIcon(R.drawable.ic_round_download_24)
         }
     }
 }

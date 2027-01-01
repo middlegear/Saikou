@@ -1,0 +1,9 @@
+<resources>
+    <string name="collection_owner">%1$s\'s %2$s</string>
+    <string name="collection_empty">No titles in this section</string>
+    <string name="calendar_empty">No releases scheduled for this day</string>
+    <string name="collection_retry">Try again</string>
+    <string name="collection_failed">Couldn’t load titles</string>
+    <string name="collection_rows">List view</string>
+    <string name="back_to_top">Back to top</string>
+</resources>
